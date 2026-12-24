@@ -21,7 +21,6 @@ import {
   Calendar
 } from "lucide-react";
 import { format } from "date-fns";
-import { Timestamp } from "firebase/firestore";
 
 const typeIcons = {
   command: Terminal,
@@ -114,7 +113,8 @@ export function HistoryPanel() {
 
   const deleteHistoryItem = async (itemId: string) => {
     try {
-      await userHistoryService.deleteHistoryItem(itemId);
+      if (!user) return
+      await userHistoryService.deleteHistoryItem(user.uid, itemId);
       setHistory(prev => prev.filter(item => item.id !== itemId));
       loadStats(); // Refresh stats
     } catch (error) {
@@ -141,8 +141,7 @@ export function HistoryPanel() {
     }
   };
 
-  const formatTimestamp = (timestamp: Timestamp | Date) => {
-    const date = timestamp instanceof Timestamp ? timestamp.toDate() : timestamp;
+  const formatTimestamp = (date: Date) => {
     return format(date, "MMM dd, yyyy 'at' HH:mm");
   };
 

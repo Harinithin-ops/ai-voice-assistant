@@ -12,158 +12,73 @@ interface AIInsight {
   type: "suggestion" | "reminder" | "insight" | "learning" | "analysis"
   title: string
   description: string
-  confidence: number
   timestamp: Date
   fileType?: "image" | "document"
   fileName?: string
 }
 
 interface AIFeaturesProps {
+  selectedImage?: File
   isVisible: boolean
   onToggle: () => void
 }
 
-export default function AIFeaturesPanel({ isVisible, onToggle }: AIFeaturesProps) {
+export default function AIFeaturesPanel({ isVisible, onToggle, selectedImage }: AIFeaturesProps) {
   const [insights, setInsights] = useState<AIInsight[]>([])
   const [isAnalyzing, setIsAnalyzing] = useState(false)
-  const [conversationContext, setConversationContext] = useState<string[]>([])
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([])
   const imageInputRef = useRef<HTMLInputElement>(null)
   const documentInputRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    // Generate AI insights based on usage patterns
-    const generateInsights = () => {
-      const sampleInsights: AIInsight[] = [
-        {
-          id: "1",
-          type: "suggestion",
-          title: "Smart Schedule Optimization",
-          description:
-            "Based on your usage patterns, I suggest scheduling your daily briefing at 8:30 AM for optimal productivity.",
-          confidence: 0.87,
-          timestamp: new Date(),
-        },
-        {
-          id: "2",
-          type: "learning",
-          title: "Voice Pattern Recognition",
-          description:
-            "I've learned your preferred speaking pace and adjusted speech recognition sensitivity accordingly.",
-          confidence: 0.92,
-          timestamp: new Date(),
-        },
-        {
-          id: "3",
-          type: "insight",
-          title: "Usage Analytics",
-          description:
-            "You use web search commands 40% more on weekdays. Would you like me to proactively suggest relevant topics?",
-          confidence: 0.78,
-          timestamp: new Date(),
-        },
-      ]
-      setInsights(sampleInsights)
-    }
-
-    if (isVisible) {
-      generateInsights()
-    }
-  }, [isVisible])
-
-  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files
-    if (files && files.length > 0) {
-      const file = files[0]
-      if (file.type.startsWith("image/")) {
-        setUploadedFiles((prev) => [...prev, file])
-        analyzeFile(file, "image")
-      }
-    }
-  }
-
-  const handleDocumentUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files
-    if (files && files.length > 0) {
-      const file = files[0]
-      // Limit document size to 5MB for complex processing
-      if (file.size > 5 * 1024 * 1024) {
-        setInsights((prev) => [
-          ...prev,
-          {
-            id: Date.now().toString(),
-            type: "insight",
-            title: "File Too Large",
-            description: "Document size exceeds 5MB limit. Please upload a smaller file for analysis.",
-            confidence: 1.0,
-            timestamp: new Date(),
-            fileType: "document",
-            fileName: file.name,
-          },
-        ])
-        return
-      }
-
-      if (file.type.includes("pdf") || file.type.includes("text") || file.type.includes("document")) {
-        setUploadedFiles((prev) => [...prev, file])
-        analyzeFile(file, "document")
-      }
-    }
-  }
-
-  const analyzeFile = async (file: File, type: "image" | "document") => {
+  async function analyzeFile(file: File) {
+    const image = file.type.startsWith("image/")
+    const id = crypto.randomUUID()
     setIsAnalyzing(true)
-
+    let description = ""
     try {
-      // Create FormData for file upload
-      const formData = new FormData()
-      formData.append("file", file)
-      formData.append("type", type)
-
-      // Simulate AI analysis with realistic processing time
-      await new Promise((resolve) => setTimeout(resolve, 3000))
-
-      let analysisResult = ""
-      if (type === "image") {
-        analysisResult = `Analyzed image "${file.name}": Detected objects, text, and visual elements. The image appears to contain ${Math.floor(Math.random() * 5) + 1} main subjects with ${Math.floor(Math.random() * 3) + 1} text regions. Ready to answer questions about the visual content.`
+      if (file.size > 5 * 1024 * 1024) throw new Error("Select a file smaller than 5 MB.")
+      if (image) {
+        const bitmap = await createImageBitmap(file)
+        description = bitmap.width + " × " + bitmap.height + " pixels, " + file.type + ", " + file.size + " bytes"
+        bitmap.close()
+      } else if (/\.pdf$/i.test(file.name)) {
+        const form = new FormData()
+        form.append("pdf", file)
+        const response = await fetch("/api/extract-pdf-questions", { method: "POST", body: form })
+        const data = await response.json()
+        if (!response.ok) throw new Error(data.error)
+        description = data.questions.length + " questions found. " + data.questions.slice(0, 3).join(" ")
+      } else if (/\.(txt|md)$/i.test(file.name)) {
+        const text = await file.text()
+        const count = text.match(/\S+/g)?.length ?? 0
+        description = count + " words, " + text.length + " characters. " + text.slice(0, 200)
       } else {
-        analysisResult = `Analyzed document "${file.name}": Extracted ${Math.floor(Math.random() * 50) + 10} key concepts and ${Math.floor(Math.random() * 20) + 5} main topics. Document contains approximately ${Math.floor(file.size / 100)} words. Ready to answer questions about the content.`
+        throw new Error("Select an image, PDF, plain text or Markdown file.")
       }
-
-      setInsights((prev) => [
-        ...prev,
-        {
-          id: Date.now().toString(),
-          type: "analysis",
-          title: `${type === "image" ? "Image" : "Document"} Analysis Complete`,
-          description: analysisResult,
-          confidence: 0.85 + Math.random() * 0.1,
-          timestamp: new Date(),
-          fileType: type,
-          fileName: file.name,
-        },
-      ])
+      setUploadedFiles(prev => [...prev, file])
     } catch (error) {
-      setInsights((prev) => [
-        ...prev,
-        {
-          id: Date.now().toString(),
-          type: "insight",
-          title: "Analysis Failed",
-          description: `Failed to analyze ${file.name}. Please try again or use a different file format.`,
-          confidence: 1.0,
-          timestamp: new Date(),
-          fileType: type,
-          fileName: file.name,
-        },
-      ])
+      description = error instanceof Error ? error.message : "Unable to read this file."
     } finally {
+      setInsights(prev => [{ id, type: "analysis", title: image ? "Image details" : "Document details",
+        description, timestamp: new Date(), fileName: file.name, fileType: image ? "image" : "document" }, ...prev])
       setIsAnalyzing(false)
     }
   }
 
+  useEffect(() => {
+    if (selectedImage) void analyzeFile(selectedImage)
+  }, [selectedImage])
+
+  const handleUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ""
+    if (file) void analyzeFile(file)
+  }
+
   const removeFile = (index: number) => {
-    setUploadedFiles((prev) => prev.filter((_, i) => i !== index))
+    const name = uploadedFiles[index].name
+    setUploadedFiles(prev => prev.filter(file => file.name !== name))
+    setInsights(prev => prev.filter(item => item.fileName !== name))
   }
 
   const getInsightIcon = (type: string) => {
@@ -234,7 +149,7 @@ export default function AIFeaturesPanel({ isVisible, onToggle }: AIFeaturesProps
                 <div className="space-y-4">
                   <h3 className="font-semibold text-lg text-gray-800 dark:text-gray-200 flex items-center gap-2">
                     <Camera className="w-5 h-5 text-blue-600" />
-                    Multi-modal AI Analysis
+                    File tools
                   </h3>
 
                   <div className="grid grid-cols-2 gap-3">
@@ -265,14 +180,14 @@ export default function AIFeaturesPanel({ isVisible, onToggle }: AIFeaturesProps
                     ref={imageInputRef}
                     type="file"
                     accept="image/*"
-                    onChange={handleImageUpload}
+                    onChange={handleUpload}
                     className="hidden"
                   />
                   <input
                     ref={documentInputRef}
                     type="file"
-                    accept=".pdf,.doc,.docx,.txt,.md"
-                    onChange={handleDocumentUpload}
+                    accept=".pdf,.txt,.md"
+                    onChange={handleUpload}
                     className="hidden"
                   />
 
@@ -299,7 +214,7 @@ export default function AIFeaturesPanel({ isVisible, onToggle }: AIFeaturesProps
                             <Button
                               size="sm"
                               variant="ghost"
-                              onClick={() => removeFile(index)}
+                              aria-label={"Remove " + file.name} onClick={() => removeFile(index)}
                               className="h-8 w-8 p-0 ml-2"
                             >
                               <X className="w-4 h-4" />
@@ -311,28 +226,14 @@ export default function AIFeaturesPanel({ isVisible, onToggle }: AIFeaturesProps
                   )}
                 </div>
 
-                {/* Context Awareness */}
-                <div className="space-y-3">
-                  <h3 className="font-semibold text-lg text-gray-800 dark:text-gray-200 flex items-center gap-2">
-                    <Brain className="w-5 h-5 text-purple-600" />
-                    Context Memory
-                  </h3>
-                  <div className="p-4 rounded-lg bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-950 dark:to-pink-950 border border-purple-200 dark:border-purple-800">
-                    <p className="text-sm text-purple-700 dark:text-purple-300 font-medium">
-                      Remembering conversation context across {conversationContext.length} interactions
-                    </p>
-                    <p className="text-xs text-purple-600 dark:text-purple-400 mt-1">
-                      AI learns from your preferences and adapts responses accordingly
-                    </p>
-                  </div>
-                </div>
+                <p className="text-sm text-gray-400">Images show dimensions and format. Text files show a word count and preview. PDFs are sent to the app server for question extraction. Maximum file size is 5 MB.</p>
               </div>
 
               {/* Right Column - AI Insights */}
               <div className="space-y-4">
                 <h3 className="font-semibold text-lg text-gray-800 dark:text-gray-200 flex items-center gap-2">
                   <TrendingUp className="w-5 h-5 text-green-600" />
-                  AI Insights & Analysis
+                  File details
                 </h3>
 
                 <div className="space-y-3 max-h-96 overflow-y-auto pr-2">
@@ -362,9 +263,7 @@ export default function AIFeaturesPanel({ isVisible, onToggle }: AIFeaturesProps
                             )}
                           </div>
                         </div>
-                        <Badge variant="outline" className={getInsightColor(insight.type)}>
-                          {Math.round(insight.confidence * 100)}%
-                        </Badge>
+
                       </div>
                       <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed mb-2">
                         {insight.description}
@@ -379,7 +278,7 @@ export default function AIFeaturesPanel({ isVisible, onToggle }: AIFeaturesProps
                     <div className="text-center py-8 text-gray-500 dark:text-gray-400">
                       <Brain className="w-12 h-12 mx-auto mb-3 opacity-50" />
                       <p className="text-sm">
-                        No AI insights yet. Upload files or interact with the assistant to see analysis.
+                        Select a file to view its details.
                       </p>
                     </div>
                   )}

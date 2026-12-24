@@ -1,5 +1,5 @@
 /* Simple offline-first service worker */
-const CACHE_NAME = 'voiceai-cache-v1';
+const CACHE_NAME = 'voiceai-cache-v2';
 const CORE_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -22,7 +22,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return; // only cache GET
+  if (request.method !== 'GET' || request.mode === 'navigate' || new URL(request.url).pathname === '/command-pcm.js') return; // only cache GET
 
   event.respondWith(
     caches.match(request).then((cached) => {

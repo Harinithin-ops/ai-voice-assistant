@@ -1,6 +1,5 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
 import { getAuth, Auth } from "firebase/auth";
-import { getFirestore, Firestore } from "firebase/firestore";
 
 // Previous setup: use env vars if provided, otherwise fall back to known defaults
 const firebaseConfig = {
@@ -15,7 +14,6 @@ const firebaseConfig = {
 
 let app: FirebaseApp;
 let auth: Auth;
-let db: Firestore;
 
 export function getFirebaseApp(): FirebaseApp {
   if (!app) {
@@ -31,12 +29,6 @@ export function getFirebaseAuth(): Auth {
   return auth;
 }
 
-export function getFirebaseFirestore(): Firestore {
-  if (!db) {
-    db = getFirestore(getFirebaseApp());
-  }
-  return db;
-}
 
 // Initialize Analytics only on the client, and only if supported
 export async function getFirebaseAnalytics() {

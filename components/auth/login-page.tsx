@@ -184,7 +184,7 @@ export function LoginPage({ onBack, onSuccess }: LoginPageProps) {
                 {[
                   'Save your voice command history',
                   'Personalized AI responses', 
-                  'Sync across devices',
+                  'Manage history in this browser',
                   'Advanced voice features'
                 ].map((item, index) => (
                   <motion.li 

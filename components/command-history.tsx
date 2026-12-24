@@ -16,7 +16,7 @@ interface Command {
   response: string
   timestamp: Date
   status: "success" | "error" | "processing"
-  recognitionMethod?: "web-api" | "gemini-api"
+  recognitionMethod?: "web-api" | "gemini-api" | "local"
   confidence?: number
   searchResults?: SearchResult[]
   searchQuery?: string
@@ -60,7 +60,7 @@ export function CommandHistory({ commands }: CommandHistoryProps) {
     }
   }
 
-  const getRecognitionIcon = (method?: "web-api" | "gemini-api") => {
+  const getRecognitionIcon = (method?: "web-api" | "gemini-api" | "local") => {
     switch (method) {
       case "gemini-api":
         return <Brain className="w-3 h-3 text-primary" />
@@ -89,7 +89,7 @@ export function CommandHistory({ commands }: CommandHistoryProps) {
                   {command.recognitionMethod && (
                     <Badge variant="secondary" className="text-xs flex items-center gap-1 px-2 py-0.5">
                       {getRecognitionIcon(command.recognitionMethod)}
-                      {command.recognitionMethod === "gemini-api" ? "Gemini" : "Web API"}
+                      {command.recognitionMethod === "gemini-api" ? "Gemini" : command.recognitionMethod === "local" ? "Local" : "Web API"}
                     </Badge>
                   )}
                   {command.confidence && command.confidence > 0 && (
@@ -97,7 +97,7 @@ export function CommandHistory({ commands }: CommandHistoryProps) {
                       {Math.round(command.confidence * 100)}% confidence
                     </Badge>
                   )}
-                  {command.searchResults && (
+                  {command.searchResults && command.searchResults.length > 0 && (
                     <Badge variant="outline" className="text-xs flex items-center gap-1 px-2 py-0.5">
                       <Search className="w-3 h-3" />
                       Web Search
@@ -114,7 +114,7 @@ export function CommandHistory({ commands }: CommandHistoryProps) {
 
                 {command.response && (
                   <div>
-                    <p className="text-xs text-muted-foreground mb-1">Assistant:</p>
+                    <p className="text-xs text-muted-foreground mb-1">{command.searchResults?.length ? "Summary" : "Assistant"}</p>
                     <p className="font-serif text-sm text-foreground leading-relaxed">{command.response}</p>
                   </div>
                 )}
@@ -134,10 +134,13 @@ export function CommandHistory({ commands }: CommandHistoryProps) {
                             rel="noopener noreferrer"
                             className="text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 font-medium"
                           >
-                            {result.title}
+                            {result.title} · {new URL(result.link).hostname}
                             <ExternalLink className="w-3 h-3" />
                           </a>
-                          <p className="text-muted-foreground mt-1 line-clamp-2">{result.snippet}</p>
+                          <details className="mt-1 text-muted-foreground">
+                            <summary className="cursor-pointer">Read excerpt</summary>
+                            <p className="mt-1 leading-relaxed">{result.snippet}</p>
+                          </details>
                         </div>
                       ))}
                     </div>

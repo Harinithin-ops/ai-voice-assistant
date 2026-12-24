@@ -66,7 +66,7 @@ export function TextToSpeechManager({ onSettingsChange, initialSettings, isVisib
       speechSynthesis.onvoiceschanged = loadVoices
 
       return () => {
-        speechSynthesis.cancel()
+        window.speechSynthesis?.cancel()
       }
     }
   }, [])
@@ -81,7 +81,7 @@ export function TextToSpeechManager({ onSettingsChange, initialSettings, isVisib
     if (!isSupported || !settings.enabled) return
 
     // Cancel any ongoing speech
-    speechSynthesis.cancel()
+    window.speechSynthesis?.cancel()
 
     const effectiveSettings = { ...settings, ...options }
     const utterance = new SpeechSynthesisUtterance(text)
@@ -142,7 +142,7 @@ export function TextToSpeechManager({ onSettingsChange, initialSettings, isVisib
   }
 
   const stop = () => {
-    speechSynthesis.cancel()
+    window.speechSynthesis?.cancel()
     setIsSpeaking(false)
     setIsPaused(false)
     setCurrentUtterance(null)
@@ -159,9 +159,11 @@ export function TextToSpeechManager({ onSettingsChange, initialSettings, isVisib
         <CardTitle className="flex items-center gap-2">
           <Volume2 className="w-5 h-5" />
           Text-to-Speech Settings
+          {onToggle && <Button className="ml-auto" size="sm" variant="outline" onClick={() => { stop(); onToggle() }}>Close</Button>}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
+        {!isSupported && <p role="status">Speech playback is unavailable in this browser.</p>}
         {/* Enable/Disable TTS */}
         <div className="flex items-center justify-between">
           <div className="space-y-1">
@@ -269,7 +271,7 @@ export function TextToSpeechManager({ onSettingsChange, initialSettings, isVisib
 
             {/* Controls */}
             <div className="flex items-center gap-2 pt-4 border-t">
-              <Button onClick={testVoice} variant="outline" size="sm" disabled={isSpeaking && !isPaused}>
+              <Button onClick={testVoice} variant="outline" size="sm" disabled={!isSupported || (isSpeaking && !isPaused)}>
                 <Play className="w-4 h-4 mr-2" />
                 Test Voice
               </Button>
@@ -310,8 +312,8 @@ export function TextToSpeechManager({ onSettingsChange, initialSettings, isVisib
   if (isVisible !== undefined) {
     return (
       <div className={`fixed inset-0 z-50 ${isVisible ? "block" : "hidden"}`}>
-        <div className="fixed inset-0 bg-black/50" onClick={onToggle} />
-        <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-full max-w-md">
+        <div className="fixed inset-0 bg-black/50" onClick={() => { stop(); onToggle?.() }} />
+        <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-full max-w-md max-h-[90dvh] overflow-y-auto">
           {content}
         </div>
       </div>
@@ -340,7 +342,7 @@ export function useTextToSpeech(initialSettings?: Partial<TTSSettings>) {
   const speak = (text: string, options?: Partial<TTSSettings>) => {
     if (!isSupported || !settings.enabled) return
 
-    speechSynthesis.cancel()
+    window.speechSynthesis?.cancel()
 
     const effectiveSettings = { ...settings, ...options }
     const utterance = new SpeechSynthesisUtterance(text)
@@ -369,7 +371,7 @@ export function useTextToSpeech(initialSettings?: Partial<TTSSettings>) {
   const pause = () => speechSynthesis.pause()
   const resume = () => speechSynthesis.resume()
   const stop = () => {
-    speechSynthesis.cancel()
+    window.speechSynthesis?.cancel()
     setIsSpeaking(false)
     setIsPaused(false)
   }

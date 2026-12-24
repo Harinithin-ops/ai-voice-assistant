@@ -11,8 +11,10 @@ import requests
 from bs4 import BeautifulSoup
 import pyautogui
 import json
-import google.generativeai as genai
+import aiohttp
+from urllib.parse import quote
 from dotenv import load_dotenv
+from local_speech import router as speech_router
 from command_processor import AdvancedCommandProcessor
 from web_scraper import AdvancedWebScraper, ScrapedContent
 from ai_features import AIFeaturesManager
@@ -21,6 +23,8 @@ from ai_features import AIFeaturesManager
 load_dotenv()
 
 app = FastAPI(title="AI Voice Assistant Backend", version="1.0.0")
+
+app.include_router(speech_router)
 
 # Configure CORS
 app.add_middleware(
@@ -33,8 +37,7 @@ app.add_middleware(
 
 # Configure Gemini AI
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-if GEMINI_API_KEY:
-    genai.configure(api_key=GEMINI_API_KEY)
+
 
 class CommandRequest(BaseModel):
     command: str
@@ -96,32 +99,27 @@ class VoiceAssistant:
             if result['success']:
                 executed_result = await self._execute_action(result)
                 result.update(executed_result)
-            
-            if (result.get('intent', {}).get('category') == 'ai_query' and 
-                use_gemini and GEMINI_API_KEY):
-                gemini_result = await self._gemini_query(command)
-                if gemini_result['success']:
-                    result['response'] = gemini_result['response']
-            elif result.get('intent', {}).get('category') == 'information':
+                volume = executed_result.get("volume_result")
+                if volume and volume.get("success"):
+                    result["response"] = volume["message"]
+                    result["data"].update(volume)
+                if executed_result.get('execution_status') == 'failed':
+                    failure = volume or executed_result.get("app_result") or {}
+                    result.update(success=False, response=failure.get("message", "Unable to complete the requested desktop action."))
+
+            category = result.get('intent', {}).get('category')
+            if category == 'ai_query':
+                if command.strip().lower() in {"hi", "hello", "hey"}:
+                    result.update(success=True, response="Hello! How can I help?")
+                elif use_gemini and GEMINI_API_KEY:
+                    result.update(await self._gemini_query(command))
+                elif (result.get('data') or {}).get('requires_ai'):
+                    result.update(success=False, response="AI answers are unavailable. Try a specific command or web search.")
+            elif category == 'information':
                 scraping_result = await self._handle_information_with_scraping(result)
                 if scraping_result:
                     result.update(scraping_result)
-            # Fallback: for general AI queries without Gemini, try web scraping to provide helpful info
-            elif result.get('intent', {}).get('category') == 'ai_query' and not use_gemini:
-                try:
-                    query_text = result.get('data', {}).get('query') or command
-                    async with self.web_scraper as scraper:
-                        search_results = await scraper.intelligent_search_and_scrape(query_text)
-                        if search_results:
-                            formatted_response = scraper.format_results_for_voice(search_results)
-                            result['response'] = formatted_response
-                            # Preserve original action but attach scraped data
-                            existing_data = result.get('data') or {}
-                            result['data'] = {**existing_data, 'search_results': search_results}
-                except Exception as e:
-                    # Non-fatal; keep original AI response
-                    result.setdefault('warnings', []).append(f"scrape_fallback_failed: {e}")
-            
+
             return CommandResponse(**result)
             
         except Exception as e:
@@ -165,22 +163,21 @@ class VoiceAssistant:
                 screenshot.save(filename)
                 return {'execution_status': 'completed', 'filename': filename}
             
-            elif action == "volume_control":
-                direction = data.get('direction', 'up')
-                vol_result = await self._control_volume(direction)
+            elif action in ("volume_control", "set_volume"):
+                direction = "set" if action == "set_volume" else data.get("direction")
+                vol_result = await self._control_volume(direction, data.get("level"))
                 status = 'completed' if vol_result.get('success') else 'failed'
                 return {'execution_status': status, 'volume_result': vol_result}
             
             elif action == "screen_power":
                 direction = data.get('direction', 'off')
                 power_result = await self._control_screen(direction)
-                # It's completed even if native power fails because frontend will also do a UI overlay
-                return {'execution_status': 'completed', 'power_result': power_result}
+                return {'execution_status': 'completed' if power_result.get('success') else 'failed', 'power_result': power_result}
                 
             elif action == "system_power":
                 power_action = data.get('action', 'sleep')
                 power_result = await self._control_system_power(power_action)
-                return {'execution_status': 'completed', 'power_result': power_result}
+                return {'execution_status': 'completed' if power_result.get('success') else 'failed', 'power_result': power_result}
             
             elif action == "web_search":
                 query = data.get('query', '')
@@ -295,6 +292,19 @@ class VoiceAssistant:
 
             # Registry-based resolution (apps and websites)
             alias_key = app_name.lower().strip()
+            if os_name == "Windows" and alias_key in {"calculator", "calc", "notepad"}:
+                import psutil
+                calculator = alias_key != "notepad"
+                exe = "calc.exe" if calculator else "notepad.exe"
+                expected = {"calculatorapp.exe", "calculator.exe"} if calculator else {"notepad.exe"}
+                process = subprocess.Popen([os.path.join(os.environ["SystemRoot"], "System32", exe)])
+                for _ in range(40):
+                    await asyncio.sleep(0.1)
+                    if process.poll() not in (0, None):
+                        break
+                    if any((p.info["name"] or "").lower() in expected for p in psutil.process_iter(["name"])):
+                        return {"success": True, "message": f"Opened {alias_key}"}
+                return {"success": False, "message": f"Could not verify {alias_key}. Run the desktop service in your Windows session."}
             reg = self.app_registry.get(alias_key)
             if reg:
                 reg_type = reg.get('type')
@@ -567,23 +577,37 @@ class VoiceAssistant:
                 target = None
             return {'success': False, 'message': f'open_url failed: {e}', 'target': target}
     
-    async def _control_volume(self, direction: str) -> Dict[str, Any]:
+    async def _control_volume(self, direction: str, level: Optional[int] = None) -> Dict[str, Any]:
         """Control system volume"""
         try:
             os_name = platform.system()
             
             if os_name == 'Windows':
-                if direction == 'up':
-                    try:
-                        subprocess.run(['nircmd.exe', 'changesysvolume', '2000'], check=True)
-                    except:
-                        pyautogui.press('volumeup')
-                elif direction == 'down':
-                    try:
-                        subprocess.run(['nircmd.exe', 'changesysvolume', '-2000'], check=True)
-                    except:
-                        pyautogui.press('volumedown')
-            
+                from pycaw.pycaw import AudioUtilities
+                endpoint = AudioUtilities.GetSpeakers().EndpointVolume
+                before = endpoint.GetMasterVolumeLevelScalar()
+                muted = bool(endpoint.GetMute())
+                target = before
+                if direction in ("up", "down"):
+                    target = max(0.0, min(1.0, before + (0.02 if direction == "up" else -0.02)))
+                elif direction == "set" and level is not None and 0 <= level <= 100:
+                    target = level / 100
+                elif direction in ("mute", "off", "unmute", "on"):
+                    muted = direction in ("mute", "off")
+                    endpoint.SetMute(int(muted), None)
+                else:
+                    return {"success": False, "message": "Choose a volume from 0 to 100 percent."}
+                if target != before:
+                    endpoint.SetMasterVolumeLevelScalar(target, None)
+                actual = endpoint.GetMasterVolumeLevelScalar()
+                if abs(actual - target) > 0.01 or bool(endpoint.GetMute()) != muted:
+                    return {"success": False, "message": "Windows did not apply the requested volume."}
+                percent = round(actual * 100)
+                return {"success": True, "level": percent, "muted": muted,
+                        "message": f"Volume is {percent}%" + (" (muted)." if muted else ".")}
+
+            elif direction not in ("up", "down"):
+                return {"success": False, "message": "Only volume up and down are supported on this platform."}
             elif os_name == 'Darwin':  # macOS
                 if direction == 'up':
                     subprocess.run(['osascript', '-e', 'set volume output volume (output volume of (get volume settings) + 10)'], check=True)
@@ -682,22 +706,17 @@ class VoiceAssistant:
     async def _gemini_query(self, command: str) -> Dict[str, Any]:
         """Use Gemini AI for general queries"""
         try:
-            model = genai.GenerativeModel('gemini-pro')
-            response = model.generate_content(f"Answer this question concisely in 1-2 sentences: {command}")
-            
-            return {
-                'success': True,
-                'response': response.text,
-                'action_taken': "ai_query",
-                'data': {"model": "gemini-pro"}
-            }
-            
-        except Exception as e:
-            return {
-                'success': False,
-                'response': f"AI query failed: {str(e)}",
-                'action_taken': "error"
-            }
+            model = os.getenv("GEMINI_MODEL") or "gemini-2.5-flash"
+            url = "https://generativelanguage.googleapis.com/v1beta/models/" + quote(model, safe="") + ":generateContent"
+            payload = {"contents": [{"parts": [{"text": "Answer concisely: " + command}]}]}
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as session:
+                async with session.post(url, headers={"x-goog-api-key": GEMINI_API_KEY}, json=payload) as response:
+                    response.raise_for_status()
+                    data = await response.json()
+            answer = data["candidates"][0]["content"]["parts"][0]["text"]
+            return {"success": True, "response": answer, "action_taken": "ai_query", "data": {"model": model}}
+        except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, IndexError, ValueError):
+            return {"success": False, "response": "Gemini is unavailable.", "action_taken": "error"}
 
     async def _handle_information_with_scraping(self, processed_result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Handle information requests with web scraping"""
@@ -707,7 +726,7 @@ class VoiceAssistant:
             
             if action == 'get_weather':
                 location = data.get('location', 'your location')
-                async with self.web_scraper as scraper:
+                async with AdvancedWebScraper() as scraper:
                     weather_results = await scraper.scrape_by_intent(location, 'weather')
                     if weather_results:
                         weather_data = weather_results[0]
@@ -717,7 +736,7 @@ class VoiceAssistant:
                         }
             
             elif action == 'get_news':
-                async with self.web_scraper as scraper:
+                async with AdvancedWebScraper() as scraper:
                     news_results = await scraper.scrape_by_intent('latest news', 'news')
                     if news_results:
                         formatted_response = scraper.format_results_for_voice({'News': news_results})
@@ -728,7 +747,7 @@ class VoiceAssistant:
             
             elif action == 'web_search':
                 query = data.get('query', '')
-                async with self.web_scraper as scraper:
+                async with AdvancedWebScraper() as scraper:
                     search_results = await scraper.intelligent_search_and_scrape(query)
                     if search_results:
                         formatted_response = scraper.format_results_for_voice(search_results)
@@ -829,7 +848,7 @@ async def health_check():
 async def analyze_command(request: CommandRequest):
     """Analyze command intent without executing"""
     try:
-        intent = assistant.command_processor.nlp.classify_command(request.command)
+        intent = assistant.command_processor.analyze_command(request.command)
         return {
             "command": request.command,
             "category": intent.category.value,
@@ -880,4 +899,4 @@ async def scrape_content(request: dict):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8002)
+    uvicorn.run(app, host="127.0.0.1", port=8002)

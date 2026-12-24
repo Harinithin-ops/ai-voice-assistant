@@ -35,6 +35,10 @@ interface Question {
   userAnswer?: string
 }
 
+function escapeWord(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+}
+
 export default function AccessibilityPanel({ isVisible, onToggle }: AccessibilityPanelProps) {
   const [activeTab, setActiveTab] = useState<"document" | "pdf-reader">("document")
   const [isListening, setIsListening] = useState(false)
@@ -199,6 +203,7 @@ export default function AccessibilityPanel({ isVisible, onToggle }: Accessibilit
           restartTimeoutRef.current = setTimeout(() => {
             if (answerRecognitionRef.current && isWaitingForAnswer && !isReadingQuestion && isListeningForAnswer) {
               try {
+                answerRecognitionRef.current.lang = document.documentElement.lang || "en-US"
                 answerRecognitionRef.current.start()
               } catch (error) {
                 if ((error as any).message && !(error as any).message.includes("already started")) {
@@ -211,6 +216,7 @@ export default function AccessibilityPanel({ isVisible, onToggle }: Accessibilit
                       isListeningForAnswer
                     ) {
                       try {
+                        answerRecognitionRef.current.lang = document.documentElement.lang || "en-US"
                         answerRecognitionRef.current.start()
                       } catch (retryError) {
                         console.error("Recognition restart failed after retry:", retryError)
@@ -241,6 +247,7 @@ export default function AccessibilityPanel({ isVisible, onToggle }: Accessibilit
 
   const startListening = () => {
     if (recognitionRef.current) {
+      recognitionRef.current.lang = document.documentElement.lang || "en-US"
       recognitionRef.current.start()
       setIsListening(true)
       setIsProcessing(true)
@@ -270,7 +277,8 @@ export default function AccessibilityPanel({ isVisible, onToggle }: Accessibilit
     element.download = `${documentTitle.replace(/[^a-z0-9]/gi, "_").toLowerCase()}.txt`
     document.body.appendChild(element)
     element.click()
-    document.body.removeChild(element)
+    element.remove()
+    setTimeout(() => URL.revokeObjectURL(element.href), 1000)
   }
 
   const saveAsWord = () => {
@@ -278,11 +286,11 @@ export default function AccessibilityPanel({ isVisible, onToggle }: Accessibilit
 <html>
 <head>
 <meta charset="utf-8">
-<title>${documentTitle}</title>
+<title>${escapeWord(documentTitle)}</title>
 </head>
 <body>
-<h1>${documentTitle}</h1>
-<p>${documentContent.replace(/\n/g, "</p><p>")}</p>
+<h1>${escapeWord(documentTitle)}</h1>
+<p>${escapeWord(documentContent).replace(/\n/g, "</p><p>")}</p>
 </body>
 </html>`
 
@@ -292,7 +300,8 @@ export default function AccessibilityPanel({ isVisible, onToggle }: Accessibilit
     element.download = `${documentTitle.replace(/[^a-z0-9]/gi, "_").toLowerCase()}.doc`
     document.body.appendChild(element)
     element.click()
-    document.body.removeChild(element)
+    element.remove()
+    setTimeout(() => URL.revokeObjectURL(element.href), 1000)
   }
 
   const speakContent = () => {
@@ -325,7 +334,7 @@ export default function AccessibilityPanel({ isVisible, onToggle }: Accessibilit
       })
 
       if (!response.ok) {
-        throw new Error("Failed to process PDF")
+        throw new Error((await response.json()).error || "Failed to process PDF")
       }
 
       const data = await response.json()
@@ -345,7 +354,7 @@ export default function AccessibilityPanel({ isVisible, onToggle }: Accessibilit
     } catch (error) {
       console.error("Error processing PDF:", error)
       setIsProcessingPdf(false)
-      alert("Error processing PDF. Please try again.")
+      alert(error instanceof Error ? error.message : "Error processing PDF.")
     }
   }
 
@@ -372,6 +381,7 @@ export default function AccessibilityPanel({ isVisible, onToggle }: Accessibilit
     setTimeout(() => {
       if (answerRecognitionRef.current && isWaitingForAnswer) {
         try {
+          answerRecognitionRef.current.lang = document.documentElement.lang || "en-US"
           answerRecognitionRef.current.start()
         } catch (error) {
           console.error("Failed to start answer recognition:", error)
@@ -447,14 +457,15 @@ export default function AccessibilityPanel({ isVisible, onToggle }: Accessibilit
     element.download = `pdf_questions_answers.txt`
     document.body.appendChild(element)
     element.click()
-    document.body.removeChild(element)
+    element.remove()
+    setTimeout(() => URL.revokeObjectURL(element.href), 1000)
   }
 
   const downloadAnswersAsWord = () => {
     const content = questions
       .map(
         (q, index) =>
-          `<h3>Question ${index + 1}:</h3><p>${q.text}</p><h4>Answer:</h4><p>${q.userAnswer || "Not answered"}</p><br>`,
+          `<h3>Question ${index + 1}:</h3><p>${escapeWord(q.text)}</p><h4>Answer:</h4><p>${escapeWord(q.userAnswer || "Not answered")}</p><br>`,
       )
       .join("")
 
@@ -476,7 +487,8 @@ ${content}
     element.download = `pdf_questions_answers.doc`
     document.body.appendChild(element)
     element.click()
-    document.body.removeChild(element)
+    element.remove()
+    setTimeout(() => URL.revokeObjectURL(element.href), 1000)
   }
 
   const downloadQuestionsOnly = () => {
@@ -488,7 +500,8 @@ ${content}
     element.download = `pdf_questions_only.txt`
     document.body.appendChild(element)
     element.click()
-    document.body.removeChild(element)
+    element.remove()
+    setTimeout(() => URL.revokeObjectURL(element.href), 1000)
   }
 
   const downloadAllVoiceInput = () => {
@@ -500,11 +513,12 @@ ${content}
     element.download = `voice_input_content.txt`
     document.body.appendChild(element)
     element.click()
-    document.body.removeChild(element)
+    element.remove()
+    setTimeout(() => URL.revokeObjectURL(element.href), 1000)
   }
 
   const downloadVoiceInputAsWord = () => {
-    const content = `<h1>Voice Input Content</h1><h2>Complete Content:</h2><p>${allVoiceInput}</p><h2>Detailed History:</h2>${voiceInputHistory.map((input, index) => `<p><strong>${index + 1}.</strong> ${input}</p>`).join("")}`
+    const content = `<h1>Voice Input Content</h1><h2>Complete Content:</h2><p>${escapeWord(allVoiceInput)}</p><h2>Detailed History:</h2>${voiceInputHistory.map((input, index) => `<p><strong>${index + 1}.</strong> ${escapeWord(input)}</p>`).join("")}`
 
     const header = `<!DOCTYPE html>
 <html>
@@ -523,7 +537,8 @@ ${content}
     element.download = `voice_input_content.doc`
     document.body.appendChild(element)
     element.click()
-    document.body.removeChild(element)
+    element.remove()
+    setTimeout(() => URL.revokeObjectURL(element.href), 1000)
   }
 
   if (!isVisible) return null
@@ -856,6 +871,7 @@ ${content}
                                       setTimeout(() => {
                                         if (answerRecognitionRef.current) {
                                           try {
+                                            answerRecognitionRef.current.lang = document.documentElement.lang || "en-US"
                                             answerRecognitionRef.current.start()
                                           } catch (error) {
                                             console.error("Failed to start answer recognition:", error)

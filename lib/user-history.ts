@@ -1,18 +1,4 @@
-import { 
-  collection, 
-  doc, 
-  addDoc, 
-  getDocs, 
-  query, 
-  orderBy, 
-  limit, 
-  where,
-  updateDoc,
-  deleteDoc,
-  serverTimestamp,
-  Timestamp 
-} from "firebase/firestore";
-import { getFirebaseFirestore } from "./firebase";
+import { openDB } from "idb"
 
 export interface UserHistoryItem {
   id?: string;
@@ -26,184 +12,91 @@ export interface UserHistoryItem {
     fileType?: string;
     responseLength?: number;
   };
-  timestamp: Timestamp | Date;
-  createdAt?: Timestamp;
+  timestamp: Date;
+  createdAt?: Date;
 }
 
-export interface UserSession {
-  id?: string;
-  userId: string;
-  startTime: Timestamp | Date;
-  endTime?: Timestamp | Date;
-  duration?: number;
-  activityCount: number;
-  lastActivity: Timestamp | Date;
+
+export const defaults = {
+  bio: "", updates: true, marketing: false, analytics: false, history: true, language: "en-US"
 }
+export type Preferences = typeof defaults
 
-class UserHistoryService {
-  private db = getFirebaseFirestore();
-  private historyCollection = "user_history";
-  private sessionsCollection = "user_sessions";
-
-  // Add a new history item
-  async addHistoryItem(item: Omit<UserHistoryItem, 'id' | 'createdAt'>): Promise<string> {
-    try {
-      const docRef = await addDoc(collection(this.db, this.historyCollection), {
-        ...item,
-        createdAt: serverTimestamp(),
-        timestamp: item.timestamp || serverTimestamp()
-      });
-      return docRef.id;
-    } catch (error) {
-      console.error("Error adding history item:", error);
-      throw error;
+function database(uid: string) {
+  if (!uid) throw new Error("Sign in required")
+  return openDB("voice-assistant:" + uid, 1, {
+    upgrade(db) {
+      db.createObjectStore("history", { keyPath: "id" }).createIndex("timestamp", "timestamp")
+      db.createObjectStore("sessions", { keyPath: "id" })
+      db.createObjectStore("settings")
     }
+  })
+}
+
+async function withDatabase<T>(uid: string, work: (db: Awaited<ReturnType<typeof database>>) => Promise<T>) {
+  const db = await database(uid)
+  try {
+    return await work(db)
+  } finally {
+    db.close()
   }
+}
 
-  // Get user history with pagination
-  async getUserHistory(
-    userId: string, 
-    limitCount: number = 50,
-    type?: UserHistoryItem['type']
-  ): Promise<UserHistoryItem[]> {
-    try {
-      let q = query(
-        collection(this.db, this.historyCollection),
-        where("userId", "==", userId),
-        orderBy("timestamp", "desc"),
-        limit(limitCount)
-      );
-
-      if (type) {
-        q = query(
-          collection(this.db, this.historyCollection),
-          where("userId", "==", userId),
-          where("type", "==", type),
-          orderBy("timestamp", "desc"),
-          limit(limitCount)
-        );
+export const userHistoryService = {
+  getSettings(uid: string): Promise<Preferences> {
+    return withDatabase(uid, async db => ({ ...defaults, ...await db.get("settings", "preferences") }))
+  },
+  saveSettings(uid: string, settings: Preferences) {
+    return withDatabase(uid, db => db.put("settings", settings, "preferences"))
+  },
+  async addHistoryItem(item: Omit<UserHistoryItem, "id">) {
+    return withDatabase(item.userId, async db => {
+      const tx = db.transaction(["history", "settings"], "readwrite")
+      const settings = await tx.objectStore("settings").get("preferences")
+      if (settings?.history === false) return
+      const id = crypto.randomUUID()
+      await tx.objectStore("history").add({ ...item, id, createdAt: new Date() })
+      await tx.done
+      return id
+    })
+  },
+  getUserHistory(uid: string, limit = 50, type?: UserHistoryItem["type"]) {
+    return withDatabase(uid, async db => {
+      const items: UserHistoryItem[] = []
+      let cursor = await db.transaction("history").store.index("timestamp").openCursor(null, "prev")
+      while (cursor && items.length < limit) {
+        if (!type || cursor.value.type === type) items.push(cursor.value)
+        cursor = await cursor.continue()
       }
-
-      const querySnapshot = await getDocs(q);
-      return querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      } as UserHistoryItem));
-    } catch (error) {
-      console.error("Error fetching user history:", error);
-      throw error;
+      return items
+    })
+  },
+  async getHistoryStats(uid: string) {
+    const items = await this.getUserHistory(uid, Infinity)
+    const count = (type: UserHistoryItem["type"]) => items.filter(item => item.type === type).length
+    return {
+      totalItems: items.length, commandCount: count("command"), queryCount: count("query"),
+      conversationCount: count("conversation"), fileUploadCount: count("file_upload"),
+      lastActivity: items[0]?.timestamp
     }
-  }
-
-  // Get history statistics
-  async getHistoryStats(userId: string): Promise<{
-    totalItems: number;
-    commandCount: number;
-    queryCount: number;
-    conversationCount: number;
-    fileUploadCount: number;
-    lastActivity?: Date;
-  }> {
-    try {
-      const history = await this.getUserHistory(userId, 1000); // Get more items for stats
-      
-      const stats = {
-        totalItems: history.length,
-        commandCount: history.filter(item => item.type === 'command').length,
-        queryCount: history.filter(item => item.type === 'query').length,
-        conversationCount: history.filter(item => item.type === 'conversation').length,
-        fileUploadCount: history.filter(item => item.type === 'file_upload').length,
-        lastActivity: history.length > 0 ? (history[0].timestamp as Timestamp).toDate() : undefined
-      };
-
-      return stats;
-    } catch (error) {
-      console.error("Error fetching history stats:", error);
-      throw error;
-    }
-  }
-
-  // Start a new user session
-  async startSession(userId: string): Promise<string> {
-    try {
-      const docRef = await addDoc(collection(this.db, this.sessionsCollection), {
-        userId,
-        startTime: serverTimestamp(),
-        activityCount: 0,
-        lastActivity: serverTimestamp()
-      });
-      return docRef.id;
-    } catch (error) {
-      console.error("Error starting session:", error);
-      throw error;
-    }
-  }
-
-  // Update session activity
-  async updateSession(sessionId: string, activityCount: number): Promise<void> {
-    try {
-      const sessionRef = doc(this.db, this.sessionsCollection, sessionId);
-      await updateDoc(sessionRef, {
-        activityCount,
-        lastActivity: serverTimestamp()
-      });
-    } catch (error) {
-      console.error("Error updating session:", error);
-      throw error;
-    }
-  }
-
-  // End a user session
-  async endSession(sessionId: string): Promise<void> {
-    try {
-      const sessionRef = doc(this.db, this.sessionsCollection, sessionId);
-      await updateDoc(sessionRef, {
-        endTime: serverTimestamp()
-      });
-    } catch (error) {
-      console.error("Error ending session:", error);
-      throw error;
-    }
-  }
-
-  // Delete a history item
-  async deleteHistoryItem(itemId: string): Promise<void> {
-    try {
-      await deleteDoc(doc(this.db, this.historyCollection, itemId));
-    } catch (error) {
-      console.error("Error deleting history item:", error);
-      throw error;
-    }
-  }
-
-  // Clear all user history
-  async clearUserHistory(userId: string): Promise<void> {
-    try {
-      const history = await this.getUserHistory(userId, 1000);
-      const deletePromises = history.map(item => 
-        item.id ? this.deleteHistoryItem(item.id) : Promise.resolve()
-      );
-      await Promise.all(deletePromises);
-    } catch (error) {
-      console.error("Error clearing user history:", error);
-      throw error;
-    }
-  }
-
-  // Search history by content
-  async searchHistory(userId: string, searchTerm: string): Promise<UserHistoryItem[]> {
-    try {
-      // Note: Firestore doesn't support full-text search natively
-      // This is a basic implementation - for production, consider using Algolia or similar
-      const history = await this.getUserHistory(userId, 500);
-      return history.filter(item => 
-        item.content.toLowerCase().includes(searchTerm.toLowerCase())
-      );
-    } catch (error) {
-      console.error("Error searching history:", error);
-      throw error;
-    }
+  },
+  deleteHistoryItem(uid: string, id: string) {
+    return withDatabase(uid, db => db.delete("history", id))
+  },
+  clearUserHistory(uid: string) {
+    return withDatabase(uid, db => db.clear("history"))
+  },
+  async startSession(uid: string) {
+    const id = crypto.randomUUID()
+    await withDatabase(uid, db => db.add("sessions", { id, startTime: new Date() }))
+    return id
+  },
+  endSession(uid: string, id: string) {
+    return withDatabase(uid, async db => {
+      const tx = db.transaction("sessions", "readwrite")
+      const session = await tx.store.get(id)
+      if (session) await tx.store.put({ ...session, endTime: new Date() })
+      await tx.done
+    })
   }
 }
-
-export const userHistoryService = new UserHistoryService();

@@ -6,10 +6,12 @@ beautifulsoup4
 selenium
 playwright
 pyautogui
-google-generativeai
 python-dotenv
 pydantic
 websockets
 aiofiles
 aiohttp
 numpy
+pycaw>=20251023; sys_platform == "win32"
+psutil; sys_platform == "win32"
+vosk==0.3.45

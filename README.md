@@ -2,10 +2,42 @@
 
 A modern, interactive voice assistant application built with Next.js, React, and Firebase. Features professional authentication UI, real-time voice recognition, and intelligent command processing.
 
+## Running the assistant on Windows
+
+Use Python 3.12 to create a virtual environment with `python -m venv .venv`. Install the service dependencies with `.venv\Scripts\python.exe -m pip install -r scripts/requirements.txt`. Start the backend with `.venv\Scripts\python.exe scripts/main.py` and verify it with `.venv\Scripts\python.exe tests/backend.py`. The backend listens on 127.0.0.1 port 8002 and can control desktop applications. Keep it on your own device.
+
+After installing the frontend dependencies, run `npm run dev:frontend` in another terminal. Open http://localhost:3000 and sign in. Type a command and press Enter or select the microphone. Wake word detection is opt-in. File tools report image dimensions, text statistics and PDF questions.
+
+### Questions and summaries
+
+Type a question such as “Why is the sky blue?” or “Summarise photosynthesis”. For spoken questions on localhost, choose **Ask a question (English)**, speak, then check the draft and press **Search**. The desktop microphone mode remains limited to commands. In question mode the transcript is treated as a search even when it resembles a desktop command.
+
+Search sends question text to English Wikipedia and optionally Google Custom Search when configured. A local algorithm ranks complete sentences by topic, keyword relevance and source position, removes repetition, and returns up to three sentences with source links. Expand **Read excerpt** for more context. With a Gemini key, the server can send the question and selected excerpts to Gemini for rewriting. Time-sensitive requests need a live search provider. Results are summaries of retrieved text and may miss details. Verify the linked sources before relying on them.
+
+### Local English voice commands
+
+After installing the Python requirements, run `.\scripts\setup-speech.ps1` once from PowerShell. It downloads the English Vosk model into the project virtual environment. Start the Python service and open http://localhost:3000. Choose **Local desktop commands (English)**, press the microphone, wait for **Speak your command now**, then say one command and pause. A session ends after one match or 30 seconds. Try “open calculator”, “open notepad”, “volume up”, “volume down”, “mute”, “volume on” or “set volume to fifty percent”.
+
+This mode streams audio to the local Python process on port 8002. It does not save recordings or use a cloud speech provider. Recognized commands follow the usual history setting. A low word confidence, a one-word command or a numerical setting requires confirmation. A score describes a match within the limited command vocabulary and is not a guarantee of accuracy. For general questions select Browser speech or opt in to Gemini. Wake words use browser speech only.
+
+### Windows voice and desktop checks
+
+Start the backend from an interactive Windows terminal under the same user as the desktop. A service running in an isolated session may be unable to display Calculator. Try “open calculator”, “open notepad”, “turn down the volume”, “set volume to 40 percent”, “mute” or “unmute”. Volume up and down change the Windows output by two percentage points and preserve mute.
+
+Run `.\tests\speech.ps1` in PowerShell with an English (US) Windows speech recognizer to test four synthesized commands in memory. Add `-LaunchApps` to send the recognized application commands to the running frontend. Use `-Microphone` for a local phrase check without executing commands. This diagnostic uses Windows speech recognition. The web app uses the browser speech service or optional Gemini. In the web app, enable microphone access, select Start listening and speak. Uncertain final results require confirmation.
+
+## Local storage and optional services
+
+Account settings, sessions and saved command text use IndexedDB. Sign in and open Privacy to review or clear saved history. Clearing the current conversation only resets the on-screen list. Clearing site data removes local records. Data does not sync between browsers. Use separate browser profiles on shared computers. Display names and authentication remain with Firebase. Email and analytics preferences are stored locally only. The Python service retains its separate SQLite file.
+
+Configure optional server variables in `.env.local`. Set GOOGLE_API_KEY and SEARCH_ENGINE_ID for search, GEMINI_API_KEY for summaries and opt-in audio transcription, and GEMINI_MODEL to override the model. Restart after editing. Gemini recording sends audio to Google on stop. Browser recognition uses the browser's speech service. PDF extraction reads selectable text ending in question marks and does not perform OCR.
+
+With Node 24 run `npm ci --legacy-peer-deps`, `npm test`, `npm run build`, then `node tests/routes.mjs`. The route tests use the production build and disable the Python backend.
+
 ## ✨ Features
 
 ### 🎤 Voice Recognition
-- **Multi-API Support**: Web Speech API with Gemini API fallback
+- **Multi-API Support**: Web Speech API with optional Gemini recording
 - **Real-time Processing**: Live audio visualization and transcription
 - **Smart Confirmation**: Low-confidence detection with user confirmation
 - **Cross-browser Compatibility**: Optimized for Chrome, Safari, and other modern browsers
@@ -120,7 +152,7 @@ aivoiceassistant1/
 
 ### Backend
 - **Authentication**: Firebase Auth
-- **Database**: Firebase Firestore
+- **Database**: IndexedDB (per browser and Firebase UID)
 - **API Processing**: Python scripts with AI features
 - **Voice Processing**: Web Speech API + Gemini API
 
@@ -150,14 +182,14 @@ Main application interface with voice recognition, command processing, and respo
 ### Firebase Setup
 1. Create a Firebase project
 2. Enable Authentication (Email/Password and Google)
-3. Enable Firestore Database
+3. No Firestore setup is required. Existing cloud records are left untouched.
 4. Add your domain to authorized domains
 5. Copy configuration to `.env.local`
 
 ### Voice Recognition
 The app automatically detects browser capabilities and falls back to appropriate APIs:
 - **Primary**: Web Speech API (Chrome, Safari)
-- **Fallback**: Gemini API for unsupported browsers
+- **Fallback**: Opt in to Gemini recording in browsers supporting WebM
 
 ## 📱 Browser Support
 

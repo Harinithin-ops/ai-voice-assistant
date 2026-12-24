@@ -68,6 +68,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
     const isPasswordValid = validatePassword(password, isSignUp);
     
     if (!isEmailValid || !isPasswordValid) {
+      if (isSignUp) setError("Enter a valid email and a password of at least 8 characters.")
       return;
     }
 
@@ -166,7 +167,14 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
           </CardHeader>
 
           <CardContent className="space-y-6">
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+            <Tabs value={activeTab} onValueChange={tab => {
+              setActiveTab(tab)
+              setError("")
+              setEmailError("")
+              setPasswordError("")
+              setShowPassword(false)
+              setShowConfirmPassword(false)
+            }} className="w-full">
               <TabsList className="grid w-full grid-cols-2 bg-white/10 backdrop-blur-sm border border-white/20 rounded-xl">
                 <TabsTrigger value="login" className="data-[state=active]:bg-white/20 data-[state=active]:text-white text-white/70 data-[state=active]:shadow-lg transition-all duration-300 rounded-lg">
                   Sign In
@@ -176,14 +184,10 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
                 </TabsTrigger>
               </TabsList>
 
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeTab}
-                  variants={itemVariants}
-                  initial="hidden"
-                  animate="visible"
-                  exit="hidden"
-                >
+              <form onSubmit={event => {
+                event.preventDefault()
+                if (!loading) void handleEmailAuth(activeTab === "signup")
+              }}>
                   <TabsContent value="login" className="space-y-4 mt-6">
                     <div className="space-y-2">
                       <Label htmlFor="email" className="text-sm font-medium text-white/90">
@@ -240,6 +244,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
                         />
                         <button
                           type="button"
+                          aria-label={showPassword ? "Hide password" : "Show password"}
                           onClick={() => setShowPassword(!showPassword)}
                           className="absolute right-3 top-3 text-white/50 hover:text-white/80 transition-colors duration-200"
                         >
@@ -261,7 +266,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
                     </div>
 
                     <Button
-                      onClick={() => handleEmailAuth(false)}
+                      type="submit"
                       disabled={loading}
                       className="w-full bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-medium py-3 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-cyan-500/25 transition-all duration-300 transform hover:scale-[1.02]"
                     >
@@ -327,6 +332,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
                         />
                         <button
                           type="button"
+                          aria-label={showPassword ? "Hide password" : "Show password"}
                           onClick={() => setShowPassword(!showPassword)}
                           className="absolute right-3 top-3 text-gray-400 hover:text-gray-600"
                         >
@@ -351,6 +357,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
                         />
                         <button
                           type="button"
+                          aria-label={showConfirmPassword ? "Hide confirmation" : "Show confirmation"}
                           onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                           className="absolute right-3 top-3 text-gray-400 hover:text-gray-600"
                         >
@@ -360,7 +367,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
                     </div>
 
                     <Button
-                      onClick={() => handleEmailAuth(true)}
+                      type="submit"
                       disabled={loading}
                       className="w-full bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-600 hover:to-cyan-600 text-white font-medium py-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
@@ -374,8 +381,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
                       )}
                     </Button>
                   </TabsContent>
-                </motion.div>
-              </AnimatePresence>
+              </form>
             </Tabs>
 
             <div className="relative">

@@ -1,20 +1,9 @@
 import type React from "react"
 import type { Metadata, Viewport } from "next"
-import { Geist, Manrope } from "next/font/google"
+import "@fontsource-variable/geist"
+import "@fontsource-variable/manrope"
 import "./globals.css"
 import SWRegister from "@/components/pwa/sw-register"
-
-const geist = Geist({
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-geist",
-})
-
-const manrope = Manrope({
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-manrope",
-})
 
 export const viewport: Viewport = {
   themeColor: "#0ea5e9",
@@ -43,7 +32,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className={`${geist.variable} ${manrope.variable} antialiased dark`} suppressHydrationWarning>
+    <html lang="en" className="antialiased dark" suppressHydrationWarning>
       <body className="font-sans bg-gray-950 text-white">
         <SWRegister />
         {children}

@@ -21,44 +21,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const auth = getFirebaseAuth();
 
+  useEffect(() => onAuthStateChanged(auth, current => {
+    setUser(current)
+    setLoading(false)
+  }), [auth])
+
+  const uid = user?.uid
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setUser(user);
-      setLoading(false);
-
-      if (user && !sessionId) {
-        // Start a new session when user logs in
-        try {
-          const newSessionId = await userHistoryService.startSession(user.uid);
-          setSessionId(newSessionId);
-        } catch (error) {
-          console.error("Failed to start session:", error);
-        }
-      } else if (!user && sessionId) {
-        // End session when user logs out
-        try {
-          await userHistoryService.endSession(sessionId);
-          setSessionId(null);
-        } catch (error) {
-          console.error("Failed to end session:", error);
-        }
-      }
-    });
-
-    return () => unsubscribe();
-  }, [sessionId]);
-
-  const signOut = async () => {
-    try {
-      if (sessionId) {
-        await userHistoryService.endSession(sessionId);
-        setSessionId(null);
-      }
-      await auth.signOut();
-    } catch (error) {
-      console.error("Sign out error:", error);
+    setSessionId(null)
+    document.documentElement.lang = "en-US"
+    if (!uid) return
+    let active = true
+    userHistoryService.getSettings(uid).then(prefs => {
+      if (active) document.documentElement.lang = prefs.language
+    }).catch(console.error)
+    const session = userHistoryService.startSession(uid)
+    session.then(id => {
+      if (active) setSessionId(id)
+    }).catch(console.error)
+    return () => {
+      active = false
+      session.then(id => userHistoryService.endSession(uid, id)).catch(console.error)
     }
-  };
+  }, [uid])
+
+  const signOut = () => auth.signOut()
 
   const value = {
     user,

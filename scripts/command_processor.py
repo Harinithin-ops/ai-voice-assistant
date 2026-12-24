@@ -39,8 +39,10 @@ class NaturalLanguageProcessor:
             ],
             CommandCategory.SYSTEM_CONTROL: [
                 (r"(?:take\s+(?:a\s+)?)?screenshot", "screenshot"),
-                (r"(?:turn\s+)?volume\s+(up|down|off|on)", "volume_control"),
-                (r"(?:set\s+)?volume\s+(?:to\s+)?(\d+)(?:%|percent)?", "set_volume"),
+                (r"(?:turn\s+)?(?:the\s+)?volume\s+(up|down|off|on|mute|unmute)\b", "volume_control"),
+                (r"(?:turn\s+)?(up|down)\s+(?:the\s+)?volume\b", "volume_control"),
+                (r"^(mute|unmute)(?:\s+(?:the\s+)?(?:sound|volume|audio))?$", "volume_control"),
+                (r"(?:set\s+)?(?:the\s+)?volume\s+(?:to\s+)?(\d+)(?:\s*(?:%|percent))?$", "set_volume"),
                 (r"(?:turn\s+)?brightness\s+(up|down)", "brightness_control"),
                 (r"(?:set\s+)?brightness\s+(?:to\s+)?(\d+)(?:%|percent)?", "set_brightness"),
                 (r"turn\s+(off|on)(?:\s+(?:the\s+)?screen)?$", "screen_power"),
@@ -156,12 +158,8 @@ class AdvancedCommandProcessor:
     async def process_command(self, command: str, context: Optional[Dict] = None) -> Dict[str, Any]:
         """Process a voice command with advanced NLP"""
         try:
-            # Classify the command
-            intent = self.nlp.classify_command(command)
+            intent = self.analyze_command(command)
 
-            # Disambiguate 'open <thing>' between app vs website
-            intent = self._maybe_redirect_open_to_app(intent)
-            
             # Store in history
             self.command_history.append({
                 'command': command,
@@ -210,6 +208,10 @@ class AdvancedCommandProcessor:
                 'error': str(e)
             }
 
+    def analyze_command(self, command: str) -> CommandIntent:
+        """Resolve the same intent for previews and execution."""
+        return self._maybe_redirect_open_to_app(self.nlp.classify_command(command))
+
     def _maybe_redirect_open_to_app(self, intent: CommandIntent) -> CommandIntent:
         """If user says 'open X' and X looks like a known application, redirect to app open."""
         try:
@@ -219,15 +221,14 @@ class AdvancedCommandProcessor:
                     return intent
 
                 raw = name.lower().strip()
-                # Strip URL parts
-                import re as _re
-                raw = _re.sub(r'^https?://', '', raw)
-                if raw.startswith('www.'):
-                    raw = raw[4:]
-                # Get base token (e.g., youtube.com -> youtube)
-                base = raw.split('/')[0].split('.')[0]
+                if re.match(r'^(visit|navigate to|go to|open (?:the )?website) ', intent.raw_command.lower()):
+                    return intent
+                raw = re.sub(r' (app|application|program)$', '', raw)
 
                 alias_map = {
+                    'calculator': 'calculator',
+                    'calc': 'calculator',
+                    'notepad': 'notepad',
                     # browsers
                     'chrome': 'chrome',
                     'firefox': 'firefox',
@@ -247,7 +248,6 @@ class AdvancedCommandProcessor:
                     # media
                     'spotify': 'spotify',
                     'vlc': 'vlc',
-                    'youtube music': 'spotify',
                     # office
                     'word': 'word',
                     'excel': 'excel',
@@ -257,7 +257,7 @@ class AdvancedCommandProcessor:
                     'postman': 'postman',
                 }
 
-                key = alias_map.get(base) or alias_map.get(raw) or alias_map.get(name.lower())
+                key = alias_map.get(raw)
                 if key:
                     # Redirect to app open intent
                     new_entities = dict(intent.entities)

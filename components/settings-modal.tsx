@@ -1,8 +1,12 @@
 "use client"
 
-import { useState } from "react"
+import { defaults, userHistoryService } from "@/lib/user-history"
+import { updateProfile, sendPasswordResetEmail } from "firebase/auth"
+import { getFirebaseAuth } from "@/lib/firebase"
+import { HistoryPanel } from "@/components/user-history/history-panel"
+import { useEffect, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { X, User, Mail, Shield, Settings as SettingsIcon, Save, Key, LayoutTemplate } from "lucide-react"
+import { X, User, Mail, Shield, Settings as SettingsIcon, Save, Key } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -22,18 +26,43 @@ interface SettingsModalProps {
 
 export function SettingsModal({ isOpen, onClose, defaultTab = "profile" }: SettingsModalProps) {
   const { user } = useAuth()
-  const [activeTab, setActiveTab] = useState<SettingsTab>(defaultTab)
+  if (!isOpen || !user) return null
+  return <SettingsEditor key={user.uid} user={user} defaultTab={defaultTab} onClose={onClose} />
+}
+
+function SettingsEditor({ user, defaultTab, onClose }: {
+  user: import("firebase/auth").User
+  defaultTab: SettingsTab
+  onClose: () => void
+}) {
+  const [activeTab, setActiveTab] = useState(defaultTab)
   const [saving, setSaving] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [message, setMessage] = useState("")
+  const [name, setName] = useState(user.displayName || "")
+  const [prefs, setPrefs] = useState(defaults)
+  useEffect(() => {
+    userHistoryService.getSettings(user.uid).then(value => {
+      setPrefs(value)
+      setReady(true)
+    }).catch(() => setMessage("Could not load settings. Allow browser storage and reopen settings."))
+  }, [user.uid])
 
-  // Sync default tab when modal opens
-  if (!isOpen) return null
-
-  const handleSave = () => {
+  const handleSave = async () => {
     setSaving(true)
-    setTimeout(() => {
-      setSaving(false)
+    setMessage("")
+    try {
+      if (name.trim() !== (user.displayName || "")) {
+        await updateProfile(user, { displayName: name.trim() || null })
+      }
+      await userHistoryService.saveSettings(user.uid, prefs)
+      document.documentElement.lang = prefs.language
       onClose()
-    }, 800)
+    } catch {
+      setMessage("Could not save all changes. Check your connection and browser storage, then retry.")
+    } finally {
+      setSaving(false)
+    }
   }
 
   const getInitials = (name: string) => {
@@ -47,7 +76,7 @@ export function SettingsModal({ isOpen, onClose, defaultTab = "profile" }: Setti
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        onClick={onClose}
+        onClick={() => !saving && onClose()}
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
       />
 
@@ -64,16 +93,16 @@ export function SettingsModal({ isOpen, onClose, defaultTab = "profile" }: Setti
           <div className="flex items-center justify-between p-6 border-b border-gray-800 bg-gray-900/50">
             <div>
               <h2 className="text-2xl font-bold text-white bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">Account Settings</h2>
-              <p className="text-gray-400 text-sm mt-1">Manage your account preferences and settings</p>
+              <p className="text-gray-400 text-sm mt-1">Preferences stay in this browser. Email and analytics choices are stored only.</p>
             </div>
-            <Button variant="ghost" size="icon" onClick={onClose} className="rounded-full hover:bg-gray-800 text-gray-400 hover:text-white">
+            <Button variant="ghost" size="icon" onClick={() => !saving && onClose()} className="rounded-full hover:bg-gray-800 text-gray-400 hover:text-white">
               <X className="w-5 h-5" />
             </Button>
           </div>
 
           {/* Body */}
           <div className="flex-1 overflow-hidden flex flex-col md:flex-row">
-            <Tabs 
+            <Tabs inert={saving}
               value={activeTab} 
               onValueChange={(val) => setActiveTab(val as SettingsTab)}
               className="flex flex-col md:flex-row w-full h-full"
@@ -127,16 +156,13 @@ export function SettingsModal({ isOpen, onClose, defaultTab = "profile" }: Setti
                             {user?.displayName ? getInitials(user.displayName) : user?.email?.[0].toUpperCase() || 'U'}
                           </AvatarFallback>
                         </Avatar>
-                        <div>
-                          <Button variant="outline" className="bg-gray-800/50 border-gray-700 hover:bg-gray-700 text-white mr-3">Change Avatar</Button>
-                          <Button variant="ghost" className="text-red-400 hover:text-red-300 hover:bg-red-500/10">Remove</Button>
-                        </div>
+
                       </div>
 
                       <div className="space-y-4">
                         <div className="grid gap-2">
                           <Label htmlFor="displayName" className="text-gray-300">Display Name</Label>
-                          <Input id="displayName" defaultValue={user?.displayName || ''} className="bg-gray-800/50 border-gray-700 text-white focus-visible:ring-indigo-500" />
+                          <Input id="displayName" value={name} onChange={e => setName(e.target.value)} className="bg-gray-800/50 border-gray-700 text-white focus-visible:ring-indigo-500" />
                         </div>
                         <div className="grid gap-2">
                           <Label htmlFor="email" className="text-gray-300">Email Address</Label>
@@ -145,7 +171,7 @@ export function SettingsModal({ isOpen, onClose, defaultTab = "profile" }: Setti
                         </div>
                         <div className="grid gap-2">
                           <Label htmlFor="bio" className="text-gray-300">Bio</Label>
-                          <textarea id="bio" rows={3} placeholder="Tell us a little about yourself" className="w-full rounded-md bg-gray-800/50 border border-gray-700 text-white p-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                          <textarea id="bio" value={prefs.bio} disabled={!ready} onChange={e => setPrefs({...prefs, bio: e.target.value})} rows={3} placeholder="Tell us a little about yourself" className="w-full rounded-md bg-gray-800/50 border border-gray-700 text-white p-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
                         </div>
                       </div>
                     </div>
@@ -165,7 +191,7 @@ export function SettingsModal({ isOpen, onClose, defaultTab = "profile" }: Setti
                             <Label className="text-base text-white">Product Updates</Label>
                             <p className="text-sm text-gray-400">Receive emails about new features and updates.</p>
                           </div>
-                          <Switch defaultChecked className="data-[state=checked]:bg-blue-500" />
+                          <Switch disabled={!ready} checked={prefs.updates} onCheckedChange={value => setPrefs({...prefs, updates: value})} className="data-[state=checked]:bg-blue-500" />
                         </div>
                         
                         <div className="flex items-center justify-between p-4 rounded-xl border border-gray-800 bg-gray-800/20 hover:bg-gray-800/40 transition-colors">
@@ -181,7 +207,7 @@ export function SettingsModal({ isOpen, onClose, defaultTab = "profile" }: Setti
                             <Label className="text-base text-white">Marketing & Offers</Label>
                             <p className="text-sm text-gray-400">Occasional promotional emails and exclusive offers.</p>
                           </div>
-                          <Switch className="data-[state=checked]:bg-blue-500" />
+                          <Switch disabled={!ready} checked={prefs.marketing} onCheckedChange={value => setPrefs({...prefs, marketing: value})} className="data-[state=checked]:bg-blue-500" />
                         </div>
                       </div>
                     </div>
@@ -200,27 +226,28 @@ export function SettingsModal({ isOpen, onClose, defaultTab = "profile" }: Setti
                             <Key className="w-5 h-5 text-emerald-400" />
                             <h4 className="font-medium text-emerald-300">Password & Authentication</h4>
                           </div>
-                          <p className="text-sm text-gray-400 mb-4">Update your password or enable multi-factor authentication.</p>
-                          <Button variant="outline" className="bg-gray-800/50 border-gray-700 hover:bg-gray-700 text-white">Change Password</Button>
+                          <p className="text-sm text-gray-400 mb-4">Request a password reset link by email.</p>
+                          <Button disabled={!user.email} onClick={() => sendPasswordResetEmail(getFirebaseAuth(), user.email!).then(() => setMessage("Check your email for reset instructions.")).catch(() => setMessage("Unable to request a reset email."))} variant="outline" className="bg-gray-800/50 border-gray-700 hover:bg-gray-700 text-white">Send reset email</Button>
                         </div>
 
                         <div className="space-y-4">
                           <h4 className="text-sm font-medium text-gray-300 uppercase tracking-wider">Data Privacy</h4>
+                          <HistoryPanel />
                           
                           <div className="flex items-center justify-between p-4 rounded-xl border border-gray-800 bg-gray-800/20 hover:bg-gray-800/40 transition-colors">
                             <div className="space-y-0.5 flex-1 pr-4">
                               <Label className="text-base text-white">Analytics Sharing</Label>
                               <p className="text-sm text-gray-400">Help us improve by sharing anonymous usage data.</p>
                             </div>
-                            <Switch defaultChecked className="data-[state=checked]:bg-emerald-500" />
+                            <Switch disabled={!ready} checked={prefs.analytics} onCheckedChange={value => setPrefs({...prefs, analytics: value})} className="data-[state=checked]:bg-emerald-500" />
                           </div>
 
                           <div className="flex items-center justify-between p-4 rounded-xl border border-gray-800 bg-gray-800/20 hover:bg-gray-800/40 transition-colors">
                             <div className="space-y-0.5 flex-1 pr-4">
-                              <Label className="text-base text-white">Voice Data Processing</Label>
-                              <p className="text-sm text-gray-400">Allow local processing of voice commands for faster response times.</p>
+                              <Label className="text-base text-white">Save command history</Label>
+                              <p className="text-sm text-gray-400">Store future commands in this browser. Turning this off keeps existing entries.</p>
                             </div>
-                            <Switch defaultChecked className="data-[state=checked]:bg-emerald-500" />
+                            <Switch disabled={!ready} checked={prefs.history} onCheckedChange={value => setPrefs({...prefs, history: value})} className="data-[state=checked]:bg-emerald-500" />
                           </div>
                         </div>
                       </div>
@@ -236,31 +263,15 @@ export function SettingsModal({ isOpen, onClose, defaultTab = "profile" }: Setti
                       
                       <div className="space-y-6">
                         <div className="space-y-4">
-                          <h4 className="text-sm font-medium text-gray-300 uppercase tracking-wider">Appearance</h4>
-                          
-                          <div className="grid grid-cols-2 gap-4">
-                            <div className="border-2 border-purple-500 rounded-xl p-4 bg-gray-900 cursor-pointer text-center relative overflow-hidden transition-all shadow-[0_0_15px_rgba(168,85,247,0.15)]">
-                              <div className="absolute top-2 right-2 w-3 h-3 bg-purple-500 rounded-full" />
-                              <LayoutTemplate className="w-8 h-8 text-purple-400 mx-auto mb-2" />
-                              <span className="text-sm font-medium text-white">Dark Mode</span>
-                            </div>
-                            <div className="border border-gray-700 rounded-xl p-4 bg-gray-100 cursor-pointer text-center opacity-50 hover:opacity-100 transition-opacity">
-                              <LayoutTemplate className="w-8 h-8 text-gray-500 mx-auto mb-2" />
-                              <span className="text-sm font-medium text-gray-900">Light Mode</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="space-y-4">
                           <h4 className="text-sm font-medium text-gray-300 uppercase tracking-wider">Localization</h4>
                           <div className="grid gap-2">
                             <Label className="text-gray-300">Language</Label>
-                            <select className="w-full rounded-md bg-gray-800/50 border border-gray-700 text-white p-3 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 appearance-none">
-                              <option>English (US)</option>
-                              <option>English (UK)</option>
-                              <option>Spanish</option>
-                              <option>French</option>
-                              <option>German</option>
+                            <select disabled={!ready} value={prefs.language} onChange={e => setPrefs({...prefs, language: e.target.value})} className="w-full rounded-md bg-gray-800/50 border border-gray-700 text-white p-3 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 appearance-none">
+                              <option value="en-US">English (US)</option>
+                              <option value="en-GB">English (UK)</option>
+                              <option value="es-ES">Spanish</option>
+                              <option value="fr-FR">French</option>
+                              <option value="de-DE">German</option>
                             </select>
                           </div>
                         </div>
@@ -274,12 +285,13 @@ export function SettingsModal({ isOpen, onClose, defaultTab = "profile" }: Setti
 
           {/* Footer Actions */}
           <div className="p-4 border-t border-gray-800 bg-gray-900/80 flex justify-end gap-3 rounded-b-2xl">
-            <Button variant="ghost" onClick={onClose} className="text-gray-400 hover:text-white hover:bg-gray-800">
+            <span role="status" className="mr-auto text-sm text-white">{message}</span>
+            <Button variant="ghost" onClick={() => !saving && onClose()} className="text-gray-400 hover:text-white hover:bg-gray-800">
               Cancel
             </Button>
             <Button 
               onClick={handleSave} 
-              disabled={saving}
+              disabled={saving || !ready}
               className="bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white min-w-[120px] shadow-lg shadow-indigo-500/25"
             >
               {saving ? (

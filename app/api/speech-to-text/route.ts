@@ -5,30 +5,29 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData()
     const audioFile = formData.get("audio") as File
 
-    if (!audioFile) {
-      return NextResponse.json({ error: "No audio file provided" }, { status: 400 })
+    if (!(audioFile instanceof File) || !audioFile.size || !audioFile.type.startsWith("audio/")) {
+      return NextResponse.json({ error: "Audio required" }, { status: 400 })
     }
-
-    // In a real implementation, you would:
-    // 1. Convert the audio to the format required by Gemini API
-    // 2. Send it to Google's Speech-to-Text API or Gemini API
-    // 3. Return the transcribed text
-
-    // For now, we'll simulate the API response
-    const simulatedTranscript = "This is a simulated transcript from Gemini API"
-    const simulatedConfidence = 0.95
-
-    // Simulate processing delay
-    await new Promise((resolve) => setTimeout(resolve, 1500))
-
-    return NextResponse.json({
-      success: true,
-      transcript: simulatedTranscript,
-      confidence: simulatedConfidence,
-      method: "gemini-api",
+    if (audioFile.size > 4 * 1024 * 1024) {
+      return NextResponse.json({ error: "Recording too long" }, { status: 413 })
+    }
+    const key = process.env.GEMINI_API_KEY
+    if (!key) return NextResponse.json({ error: "Gemini is not configured" }, { status: 503 })
+    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash"
+    const result = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ contents: [{ parts: [
+        { text: "Transcribe only the spoken words verbatim. Return empty text for silence." },
+        { inlineData: { mimeType: audioFile.type, data: Buffer.from(await audioFile.arrayBuffer()).toString("base64") } }
+      ] }] }),
+      signal: AbortSignal.timeout(30000)
     })
-  } catch (error) {
-    console.error("Speech-to-text error:", error)
-    return NextResponse.json({ error: "Failed to process speech-to-text" }, { status: 500 })
+    if (!result.ok) return NextResponse.json({ error: "Transcription service unavailable" }, { status: 502 })
+    const transcript = (await result.json()).candidates?.[0]?.content?.parts?.[0]?.text?.trim()
+    if (!transcript) return NextResponse.json({ error: "No speech detected" }, { status: 422 })
+    return NextResponse.json({ transcript, method: "gemini-api" })
+  } catch {
+    return NextResponse.json({ error: "Transcription failed" }, { status: 502 })
   }
 }

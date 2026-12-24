@@ -6,10 +6,13 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Brain, FileText, Home, Mic, MicOff, Settings, Sparkles, Square, Play, Check, X, Phone, Video, Camera, Image as ImageIcon } from "lucide-react"
 import { VoiceVisualizer } from "@/components/voice-visualizer"
 import { CommandHistory } from "@/components/command-history"
+import { LocalCommandMic } from "./local-command-mic"
 import { SpeechRecognitionManager } from "@/components/speech-recognition-manager"
 import { TextToSpeechManager, useTextToSpeech } from "@/components/text-to-speech-manager"
 import AIFeaturesPanel from "@/components/ai-features-panel"
 import AccessibilityPanel from "@/components/accessibility-panel"
+import { useAuth } from "./auth/auth-context"
+import { userHistoryService } from "@/lib/user-history"
 import { UserProfileDropdown } from "@/components/user-profile-dropdown"
 
 interface SearchResult {
@@ -24,7 +27,7 @@ interface Command {
   response: string
   timestamp: Date
   status: "success" | "error" | "processing"
-  recognitionMethod?: "web-api" | "gemini-api"
+  recognitionMethod?: "web-api" | "gemini-api" | "local"
   confidence?: number
   searchResults?: SearchResult[]
   searchQuery?: string
@@ -35,18 +38,48 @@ interface VoiceAssistantProps {
 }
 
 export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps) {
+  const { user, loading } = useAuth()
+  useEffect(() => {
+    if (!loading && !user) onBackToLanding()
+  }, [loading, user, onBackToLanding])
+  const [selectedImage, setSelectedImage] = useState<File>()
+  const [video, setVideo] = useState<string>()
+  useEffect(() => () => { if (video) URL.revokeObjectURL(video) }, [video])
+
+  function chooseMedia(kind: "camera" | "image" | "video") {
+    const input = document.createElement("input")
+    input.type = "file"
+    input.accept = kind === "video" ? "video/*" : "image/*"
+    if (kind !== "image") input.capture = "environment"
+    input.onchange = () => {
+      const file = input.files?.[0]
+      if (!file) return
+      if (kind === "video") setVideo(URL.createObjectURL(file))
+      else {
+        setSelectedImage(file)
+        setShowAIFeatures(true)
+      }
+    }
+    input.click()
+  }
   const [showAIFeatures, setShowAIFeatures] = useState(false)
   const [showAccessibility, setShowAccessibility] = useState(false)
   const [showTTSSettings, setShowTTSSettings] = useState(false)
   const [isListening, setIsListening] = useState(false)
   const [commands, setCommands] = useState<Command[]>([])
-  const [useGeminiAPI, setUseGeminiAPI] = useState(false)
-  const [wakeWordEnabled, setWakeWordEnabled] = useState(true)
+  const localAvailable = typeof location !== "undefined" && ["localhost", "127.0.0.1"].includes(location.hostname) && location.port === "3000"
+  const [mode, setMode] = useState(localAvailable ? "local" : "browser")
+  const questionMode = mode === "question"
+  const local = mode === "local" || questionMode
+  const useGeminiAPI = mode === "gemini"
+  const [micReady, setMicReady] = useState(false)
+  const [wakeWordEnabled, setWakeWordEnabled] = useState(false)
   const [isScreenOff, setIsScreenOff] = useState(false)
   const [currentTranscript, setCurrentTranscript] = useState("")
   const [pendingConfirmation, setPendingConfirmation] = useState<{
     transcript: string
     confidence: number
+    method?: "local" | "web-api"
   } | null>(null)
   const resumeAfterTTSRef = useRef(false)
 
@@ -61,7 +94,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
     autoSpeak: true,
   })
 
-  const processCommand = async (transcript: string, confidence: number, method: "web-api" | "gemini-api") => {
+  const processCommand = async (transcript: string, confidence: number, method: "web-api" | "gemini-api" | "local" | "typed") => {
     const commandId = Date.now().toString()
     const newCommand: Command = {
       id: commandId,
@@ -69,8 +102,8 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
       response: "",
       timestamp: new Date(),
       status: "processing",
-      recognitionMethod: method,
-      confidence: confidence,
+      recognitionMethod: method === "typed" ? undefined : method,
+      confidence: method === "web-api" || method === "local" ? confidence : undefined,
     }
 
     setCommands((prev) => [newCommand, ...prev])
@@ -85,6 +118,13 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
       })
 
       const data = await response.json()
+      if (!response.ok || typeof data.response !== "string") throw new Error(data.error || "Command failed")
+      if (user) {
+        void userHistoryService.addHistoryItem({
+          userId: user.uid, type: data.source === "web_search" ? "query" : "command", content: transcript, timestamp: newCommand.timestamp,
+          metadata: { responseLength: data.response.length }
+        }).catch(error => console.error("Unable to save command", error))
+      }
 
       // Handle website opening actions
       if (data.action && data.action.type === "open_url") {
@@ -104,7 +144,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
       const updatedCommand: Command = {
         ...newCommand,
         response: data.response,
-        status: "success",
+        status: data.backend_success === false || data.success === false ? "error" : "success",
         searchResults: data.action?.searchResults,
         searchQuery: data.searchQuery,
       }
@@ -117,7 +157,8 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
       }
     } catch (error) {
       console.error("[v0] Command processing error:", error)
-      const errorMessage = "Sorry, I encountered an error processing your command."
+      const errorMessage = error instanceof Error && error.message.startsWith("Enter a question")
+        ? error.message : "I couldn’t process this command. Please try again."
       setCommands((prev) =>
         prev.map((cmd) => (cmd.id === commandId ? { ...cmd, response: errorMessage, status: "error" } : cmd)),
       )
@@ -128,19 +169,20 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
     }
   }
 
-  const handleTranscript = (transcript: string, confidence: number, method: "web-api" | "gemini-api") => {
+  const handleTranscript = (transcript: string, confidence: number, method: "web-api" | "gemini-api" | "local" | "typed") => {
     setCurrentTranscript("")
+    setSpeechError("")
     processCommand(transcript, confidence, method)
   }
 
   const handleConfirmationNeeded = (transcript: string, confidence: number) => {
-    // Skip confirmation dialog and process command directly
-    processCommand(transcript, confidence, "web-api")
+    setIsListening(false)
+    setPendingConfirmation({ transcript, confidence })
   }
 
   const confirmCommand = () => {
     if (pendingConfirmation) {
-      processCommand(pendingConfirmation.transcript, pendingConfirmation.confidence, "web-api")
+      processCommand(pendingConfirmation.transcript, pendingConfirmation.confidence, pendingConfirmation.method ?? "web-api")
       setPendingConfirmation(null)
     }
   }
@@ -152,6 +194,8 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
     }
   }
 
+  const [typed, setTyped] = useState("")
+  const [speechError, setSpeechError] = useState("")
   const handleError = (error: string) => {
     console.error("[v0] Speech recognition error:", error)
     const errLower = error.toLowerCase()
@@ -162,6 +206,8 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
       errLower.includes("retrying speech recognition")
 
     // Do NOT stop listening for soft, non-fatal hints
+    setMicReady(false)
+    setSpeechError(error)
     if (!isSoftHint) {
       setIsListening(false)
     }
@@ -169,6 +215,9 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
   }
 
   const toggleListening = () => {
+    setSpeechError("")
+    setMicReady(false)
+    if (!isListening && isSpeaking) stop()
     setIsListening(!isListening)
     if (pendingConfirmation) {
       setPendingConfirmation(null)
@@ -177,10 +226,14 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
 
   // Wake Word Detector
   useEffect(() => {
-    if (!wakeWordEnabled || isListening || isSpeaking) return
+    if (!wakeWordEnabled || isListening || isSpeaking || pendingConfirmation || useGeminiAPI) return
 
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-    if (!SpeechRecognition) return
+    if (!SpeechRecognition) {
+      setWakeWordEnabled(false)
+      setSpeechError("Wake word detection is unavailable in this browser.")
+      return
+    }
 
     const wakeWordRecognition = new SpeechRecognition()
     wakeWordRecognition.continuous = true
@@ -219,11 +272,12 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
 
     wakeWordRecognition.onerror = (event: any) => {
       console.log("[v0] Wake word error:", event.error)
-      if (event.error === "not-allowed") {
+      if (event.error !== "no-speech" && !isStopped) {
         isStopped = true
-        console.error("Microphone permission denied for wake word.")
+        setWakeWordEnabled(false)
+        setSpeechError("Wake word detection stopped: " + event.error)
       }
-      // It will auto-restart via onend for network and no-speech errors
+
     }
 
     wakeWordRecognition.onend = () => {
@@ -231,6 +285,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
         setTimeout(() => {
           if (!isStopped && !isListening && !isSpeaking && wakeWordEnabled) {
             try {
+              wakeWordRecognition.lang = document.documentElement.lang || "en-US"
               wakeWordRecognition.start()
             } catch (e) {}
           }
@@ -239,9 +294,11 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
     }
 
     try {
+      wakeWordRecognition.lang = document.documentElement.lang || "en-US"
       wakeWordRecognition.start()
     } catch (e) {
-      console.error("[v0] Wake word recognition start error", e)
+      setWakeWordEnabled(false)
+      setSpeechError("Could not start wake word detection.")
     }
 
     return () => {
@@ -250,7 +307,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
         wakeWordRecognition.stop()
       } catch (e) {}
     }
-  }, [isListening, isSpeaking, wakeWordEnabled, ttsSettings.enabled, ttsSettings.autoSpeak, speak])
+  }, [isListening, isSpeaking, wakeWordEnabled, ttsSettings.enabled, ttsSettings.autoSpeak, pendingConfirmation, useGeminiAPI])
 
   // Pause mic while TTS is speaking to avoid feedback; resume if it was previously on
   useEffect(() => {
@@ -286,9 +343,11 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
       )}
 
       <SpeechRecognitionManager
+        onReady={() => setMicReady(true)}
+        onInterim={setCurrentTranscript}
         onTranscript={handleTranscript}
         onError={handleError}
-        isListening={isListening}
+        isListening={isListening && !local}
         useGemini={useGeminiAPI}
         onConfirmationNeeded={handleConfirmationNeeded}
       />
@@ -409,7 +468,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
                             </>
                           )}
                           <Button
-                            onClick={toggleListening}
+                            aria-label={isListening ? "Stop listening" : "Start listening"} onClick={toggleListening}
                             size="lg"
                             className={`relative w-20 h-20 sm:w-24 sm:h-24 rounded-full text-lg font-semibold transition-all duration-500 shadow-xl border-4 z-10 ${
                               isListening
@@ -445,25 +504,41 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
                     <div className="space-y-3">
                       <p className="text-xl font-semibold text-white">
                         {isListening
-                          ? "I'm listening..."
+                          ? micReady ? "I'm listening..." : "Starting microphone..."
                           : "Ready to assist you"}
                       </p>
                       <p className="text-gray-300">
                         {isSpeaking
                           ? "Speaking response - click stop to interrupt"
                           : isListening
-                            ? "Speak your command now"
+                            ? micReady ? "Speak your command now" : "Waiting for microphone access"
                             : commands.length > 0 && commands[0].response
                               ? "Click play to hear the last response or microphone for new command"
                               : "Click the microphone to start"}
                       </p>
                       
-                      {!isListening && wakeWordEnabled && !isSpeaking && (
+                      {!isListening && !useGeminiAPI && wakeWordEnabled && !isSpeaking && (
                         <div className="inline-block px-4 py-1.5 rounded-full bg-green-500/10 border border-green-500/20 text-green-400 text-sm font-medium animate-pulse">
                           Say "Hey Assistant" to wake me up
                         </div>
                       )}
 
+                      {local && isListening && <LocalCommandMic
+                        questionMode={questionMode}
+                        onReady={() => setMicReady(true)}
+                        onError={handleError}
+                        onCommand={(transcript, confidence, confirm) => {
+                          setIsListening(false)
+                          setMicReady(false)
+                          if (questionMode) {
+                            setTyped(transcript)
+                            document.getElementById("assistant-command")?.focus()
+                          } else if (confirm) setPendingConfirmation({ transcript, confidence, method: "local" })
+                          else handleTranscript(transcript, confidence, "local")
+                        }}
+                      />}
+                      {questionMode && <p className="text-sm text-gray-400">Ask a question in English. Review the transcript and press Search to send the text online.</p>}
+                      {mode === "local" && !isListening && <p className="text-sm text-gray-400">One command at a time on this PC. Try “open calculator”, “open notepad”, “volume up” or “volume down”.</p>}
                       {currentTranscript && (
                         <div className="glass-effect rounded-lg p-4 max-w-md mx-auto border border-green-500/20">
                           <p className="text-sm text-gray-400 mb-1">You're saying:</p>
@@ -473,19 +548,23 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
                     </div>
 
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+                      <select aria-label="Speech recognition" disabled={isListening} value={mode}
+                        className="rounded-lg border border-gray-600 bg-gray-900 p-2 text-sm text-white"
+                        onChange={event => {
+                          setMode(event.target.value)
+                          setSpeechError("")
+                          setPendingConfirmation(null)
+                          setWakeWordEnabled(false)
+                        }}>
+                        {localAvailable && <option value="local">Local desktop commands (English)</option>}
+                        {localAvailable && <option value="question">Ask a question (English)</option>}
+                        <option value="browser">Browser speech</option>
+                        <option value="gemini">Send audio to Gemini when stopped</option>
+                      </select>
                       <label className="flex items-center gap-3 cursor-pointer glass-effect rounded-full px-4 py-2 hover:bg-white/5 transition-colors border border-gray-700/50">
                         <input
                           type="checkbox"
-                          checked={useGeminiAPI}
-                          onChange={(e) => setUseGeminiAPI(e.target.checked)}
-                          className="rounded accent-green-500"
-                        />
-                        <span className="text-sm font-medium text-gray-300">Enhanced AI Recognition</span>
-                      </label>
-                      <label className="flex items-center gap-3 cursor-pointer glass-effect rounded-full px-4 py-2 hover:bg-white/5 transition-colors border border-gray-700/50">
-                        <input
-                          type="checkbox"
-                          checked={wakeWordEnabled}
+                          disabled={mode !== "browser"} checked={wakeWordEnabled && mode === "browser"}
                           onChange={(e) => setWakeWordEnabled(e.target.checked)}
                           className="rounded accent-blue-500"
                         />
@@ -501,6 +580,24 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
           <div className="lg:col-span-1">
             <Card className="glass-effect border-gray-700/50 shadow-xl h-fit">
               <CardContent className="p-6">
+                <form className="mb-4 flex gap-2" onSubmit={event => {
+                  event.preventDefault()
+                  if (!typed.trim() || isListening) return
+                  void processCommand(questionMode ? "search for " + typed.trim() : typed.trim(), 1, "typed")
+                  setTyped("")
+                  setSpeechError("")
+                }}>
+                  <input className="min-w-0 flex-1 rounded-md border border-gray-600 bg-gray-900 px-3 text-white" maxLength={questionMode ? 489 : 500} id="assistant-command" aria-label="Command" placeholder="Ask a question or type a command" value={typed} onChange={e => setTyped(e.target.value)} />
+                  <Button disabled={!typed.trim() || isListening} type="submit">{questionMode ? "Search" : "Send"}</Button>
+                </form>
+                {pendingConfirmation && (
+                  <div role="alert" className="mb-4 space-y-2">
+                    <p>Run “{pendingConfirmation.transcript}”?</p>
+                    <Button onClick={confirmCommand}>Run command</Button>
+                    <Button variant="outline" onClick={rejectCommand}>Cancel</Button>
+                  </div>
+                )}
+                {speechError && <p role="alert">{speechError}</p>}
                 <CommandHistory commands={commands} />
               </CardContent>
             </Card>
@@ -515,7 +612,10 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
           className="flex flex-col items-center gap-1 text-gray-400 hover:text-green-400 hover:bg-green-500/10 h-auto py-2 flex-1"
           onClick={() => {
             if (ttsSettings.enabled) speak("Opening phone dialer.")
-            window.location.href = "tel:"
+            const number = window.prompt("Phone number")
+            if (number && /^\+?[0-9 ()-]+$/.test(number) && /\d/.test(number)) {
+              window.location.href = "tel:" + number.replace(/[ ()-]/g, "")
+            } else if (number) setSpeechError("Enter a valid phone number.")
           }}
         >
           <Phone className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -524,16 +624,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
         <Button
           variant="ghost"
           className="flex flex-col items-center gap-1 text-gray-400 hover:text-blue-400 hover:bg-blue-500/10 h-auto py-2 flex-1"
-          onClick={async () => {
-            if (ttsSettings.enabled) speak("Requesting video permission.")
-            try {
-              const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
-              stream.getTracks().forEach(track => track.stop()) // Stop immediately, just wanted permission
-              alert("Video and audio permissions granted!")
-            } catch (err) {
-              alert("Permission denied or device unavailable.")
-            }
-          }}
+          onClick={() => chooseMedia("video")}
         >
           <Video className="w-5 h-5 sm:w-6 sm:h-6" />
           <span className="text-[10px] sm:text-xs font-medium">Video</span>
@@ -542,7 +633,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
         {/* Central Mic Button for Mobile */}
         <div className="relative -top-6 flex-1 flex justify-center">
           <Button
-            onClick={toggleListening}
+            aria-label={isListening ? "Stop listening" : "Start listening"} onClick={toggleListening}
             size="lg"
             className={`w-16 h-16 rounded-full flex items-center justify-center text-lg font-semibold transition-all duration-300 shadow-xl border-4 border-gray-950 ${
               isListening
@@ -557,14 +648,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
         <Button
           variant="ghost"
           className="flex flex-col items-center gap-1 text-gray-400 hover:text-purple-400 hover:bg-purple-500/10 h-auto py-2 flex-1"
-          onClick={() => {
-            if (ttsSettings.enabled) speak("Opening camera.")
-            const input = document.createElement('input')
-            input.type = 'file'
-            input.accept = 'image/*,video/*'
-            input.capture = 'environment'
-            input.click()
-          }}
+          onClick={() => chooseMedia("camera")}
         >
           <Camera className="w-5 h-5 sm:w-6 sm:h-6" />
           <span className="text-[10px] sm:text-xs font-medium">Camera</span>
@@ -572,20 +656,18 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
         <Button
           variant="ghost"
           className="flex flex-col items-center gap-1 text-gray-400 hover:text-orange-400 hover:bg-orange-500/10 h-auto py-2 flex-1"
-          onClick={() => {
-            if (ttsSettings.enabled) speak("Opening image gallery.")
-            const input = document.createElement('input')
-            input.type = 'file'
-            input.accept = 'image/*'
-            input.click()
-          }}
+          onClick={() => chooseMedia("image")}
         >
           <ImageIcon className="w-5 h-5 sm:w-6 sm:h-6" />
           <span className="text-[10px] sm:text-xs font-medium">Image</span>
         </Button>
       </div>
 
-      <AIFeaturesPanel isVisible={showAIFeatures} onToggle={() => setShowAIFeatures(!showAIFeatures)} />
+      {video && <div role="dialog" aria-label="Video preview" className="fixed inset-0 z-[70] grid place-content-center bg-black/90 p-4">
+        <video controls playsInline src={video} className="max-h-[75vh] max-w-full" />
+        <Button onClick={() => setVideo(undefined)}>Close preview</Button>
+      </div>}
+      <AIFeaturesPanel selectedImage={selectedImage} isVisible={showAIFeatures} onToggle={() => setShowAIFeatures(!showAIFeatures)} />
       <AccessibilityPanel isVisible={showAccessibility} onToggle={() => setShowAccessibility(!showAccessibility)} />
       <TextToSpeechManager
         isVisible={showTTSSettings}

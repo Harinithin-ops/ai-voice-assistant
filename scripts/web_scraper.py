@@ -172,48 +172,8 @@ class AdvancedWebScraper:
         return results
     
     async def _scrape_weather(self, location: str = "New York") -> List[ScrapedContent]:
-        """Scrape weather information"""
-        try:
-            # Using OpenWeatherMap-like structure (in production, use actual weather APIs)
-            weather_data = {
-                'location': location,
-                'temperature': '75°F (24°C)',
-                'condition': 'Partly Cloudy',
-                'humidity': '65%',
-                'wind': '8 mph NW',
-                'forecast': [
-                    {'day': 'Today', 'high': '75°F', 'low': '60°F', 'condition': 'Partly Cloudy'},
-                    {'day': 'Tomorrow', 'high': '78°F', 'low': '62°F', 'condition': 'Sunny'},
-                    {'day': 'Wednesday', 'high': '72°F', 'low': '58°F', 'condition': 'Light Rain'}
-                ]
-            }
-            
-            content = f"Current weather in {location}: {weather_data['temperature']}, {weather_data['condition']}. "
-            content += f"Humidity: {weather_data['humidity']}, Wind: {weather_data['wind']}. "
-            content += "3-day forecast: " + ", ".join([
-                f"{day['day']}: {day['high']}/{day['low']} {day['condition']}" 
-                for day in weather_data['forecast']
-            ])
-            
-            return [ScrapedContent(
-                title=f"Weather for {location}",
-                content=content,
-                url="https://weather.example.com",
-                timestamp=datetime.now(),
-                source="Weather Service",
-                metadata={'type': 'weather', 'location': location, 'data': weather_data}
-            )]
-            
-        except Exception as e:
-            return [ScrapedContent(
-                title="Weather Error",
-                content=f"Unable to fetch weather data: {str(e)}",
-                url="",
-                timestamp=datetime.now(),
-                source="Weather Service",
-                metadata={'type': 'error'}
-            )]
-    
+        return await self._scrape_search_results("weather " + location)
+
     async def _scrape_search_results(self, query: str) -> List[ScrapedContent]:
         """Scrape search results from multiple search engines"""
         search_engines = [
@@ -302,96 +262,14 @@ class AdvancedWebScraper:
         )]
     
     async def _scrape_shopping(self, query: str) -> List[ScrapedContent]:
-        """Scrape shopping/product information"""
-        # Simulate product search results
-        products = [
-            {
-                'name': f'{query} - Premium Model',
-                'price': '$299.99',
-                'rating': '4.5/5',
-                'description': f'High-quality {query} with excellent features and customer reviews.'
-            },
-            {
-                'name': f'{query} - Budget Option',
-                'price': '$99.99',
-                'rating': '4.0/5',
-                'description': f'Affordable {query} that offers great value for money.'
-            }
-        ]
-        
-        results = []
-        for product in products:
-            content = f"Price: {product['price']}, Rating: {product['rating']}. {product['description']}"
-            results.append(ScrapedContent(
-                title=product['name'],
-                content=content,
-                url="https://shopping.example.com",
-                timestamp=datetime.now(),
-                source="Shopping Search",
-                metadata={'type': 'shopping', 'query': query, 'product': product}
-            ))
-        
-        return results
-    
+        return await self._scrape_search_results("shopping " + query)
+
     async def _scrape_academic(self, query: str) -> List[ScrapedContent]:
-        """Scrape academic/research content"""
-        # Simulate academic search results
-        papers = [
-            {
-                'title': f'Research on {query}: A Comprehensive Study',
-                'authors': 'Smith, J. et al.',
-                'abstract': f'This paper presents a comprehensive analysis of {query} and its implications in modern research.',
-                'year': '2024'
-            },
-            {
-                'title': f'Advances in {query} Technology',
-                'authors': 'Johnson, M. et al.',
-                'abstract': f'Recent developments in {query} have shown promising results in various applications.',
-                'year': '2023'
-            }
-        ]
-        
-        results = []
-        for paper in papers:
-            content = f"Authors: {paper['authors']} ({paper['year']}). Abstract: {paper['abstract']}"
-            results.append(ScrapedContent(
-                title=paper['title'],
-                content=content,
-                url="https://academic.example.com",
-                timestamp=datetime.now(),
-                source="Academic Search",
-                metadata={'type': 'academic', 'query': query, 'paper': paper}
-            ))
-        
-        return results
-    
+        return await self._scrape_search_results("research papers " + query)
+
     async def _scrape_general_content(self, query: str) -> List[ScrapedContent]:
-        """General purpose web scraping"""
-        try:
-            # Simulate general web content scraping
-            content = f"General information about '{query}': This is a comprehensive overview of the topic, "
-            content += "including key concepts, recent developments, and practical applications. "
-            content += "For more detailed information, consider consulting specialized sources or academic papers."
-            
-            return [ScrapedContent(
-                title=f"Information about {query}",
-                content=content,
-                url="https://general.example.com",
-                timestamp=datetime.now(),
-                source="General Web Search",
-                metadata={'type': 'general', 'query': query}
-            )]
-            
-        except Exception as e:
-            return [ScrapedContent(
-                title="Scraping Error",
-                content=f"Unable to scrape content: {str(e)}",
-                url="",
-                timestamp=datetime.now(),
-                source="Error",
-                metadata={'type': 'error'}
-            )]
-    
+        return await self._scrape_search_results(query)
+
     async def scrape_specific_site(self, url: str) -> ScrapedContent:
         """Scrape content from a specific URL with site-specific optimizations"""
         try:

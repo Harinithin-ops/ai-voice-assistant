@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Mic, Brain, Globe, Zap, Shield, Users, ArrowRight, Play, Star } from "lucide-react"
@@ -13,6 +14,12 @@ interface LandingPageProps {
 }
 
 export function LandingPage({ onGetStarted, onShowLogin }: LandingPageProps) {
+  const steps = [
+    ["Give a command", "Press the microphone and say “Open Google”. You can also type the command and press Enter."],
+    ["Check the response", "The assistant shows the command and its reply in the conversation. Use Play to hear the latest reply."],
+    ["Review saved commands", "Open your profile and choose Privacy. You can review or clear saved commands and turn off history for this browser."]
+  ]
+  const [step, setStep] = useState(0)
   const [isVisible, setIsVisible] = useState(false)
   const { user } = useAuth()
 
@@ -24,7 +31,7 @@ export function LandingPage({ onGetStarted, onShowLogin }: LandingPageProps) {
     {
       icon: <Mic className="h-8 w-8" />,
       title: "Advanced Voice Recognition",
-      description: "State-of-the-art speech processing with 99% accuracy across multiple languages and accents.",
+      description: "Choose a recognition language and control the assistant with your voice.",
     },
     {
       icon: <Brain className="h-8 w-8" />,
@@ -44,7 +51,7 @@ export function LandingPage({ onGetStarted, onShowLogin }: LandingPageProps) {
     {
       icon: <Shield className="h-8 w-8" />,
       title: "Privacy First",
-      description: "Your conversations stay private with end-to-end encryption and local processing.",
+      description: "Manage saved commands in this browser and choose whether to send recordings to Gemini.",
     },
     {
       icon: <Users className="h-8 w-8" />,
@@ -135,13 +142,30 @@ export function LandingPage({ onGetStarted, onShowLogin }: LandingPageProps) {
               >
                 Get Started <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
+              <Dialog onOpenChange={() => setStep(0)}>
+                <DialogTrigger asChild>
               <Button
                 variant="outline"
                 size="lg"
                 className="text-lg px-8 py-6 transition-all duration-300 hover:scale-105 border-gray-600 text-gray-300 hover:bg-gray-800 hover:text-white bg-transparent"
               >
-                <Play className="mr-2 h-5 w-5" /> Watch Demo
+                <Play className="mr-2 h-5 w-5" /> View Demo
               </Button>
+                </DialogTrigger>
+                <DialogContent className="bg-gray-950 border-gray-700 text-white">
+                  <DialogHeader>
+                    <DialogTitle>{steps[step][0]}</DialogTitle>
+                    <DialogDescription className="text-gray-300">{steps[step][1]}</DialogDescription>
+                  </DialogHeader>
+                  <div className="flex items-center justify-between">
+                    <Button variant="outline" disabled={!step} onClick={() => setStep(step - 1)}>Back</Button>
+                    <span>{step + 1} / {steps.length}</span>
+                    {step < steps.length - 1
+                      ? <Button onClick={() => setStep(step + 1)}>Next</Button>
+                      : <Button onClick={onGetStarted}>Get Started</Button>}
+                  </div>
+                </DialogContent>
+              </Dialog>
             </div>
           </div>
 
@@ -243,65 +267,14 @@ export function LandingPage({ onGetStarted, onShowLogin }: LandingPageProps) {
               </div>
               <p className="text-gray-400">The next generation of voice-powered AI assistance.</p>
             </div>
-            <div>
-              <h4 className="font-semibold mb-4 text-white">Product</h4>
-              <ul className="space-y-2 text-gray-400">
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    Features
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    Pricing
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    API
-                  </a>
-                </li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-semibold mb-4 text-white">Support</h4>
-              <ul className="space-y-2 text-gray-400">
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    Documentation
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    Help Center
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    Contact
-                  </a>
-                </li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-semibold mb-4 text-white">Company</h4>
-              <ul className="space-y-2 text-gray-400">
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    About
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    Blog
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="hover:text-white transition-colors">
-                    Careers
-                  </a>
-                </li>
-              </ul>
+            <nav className="flex flex-col gap-2 text-gray-300">
+              <a href="#features">Features</a>
+              <a href="#testimonials">Testimonials</a>
+              <button className="text-left" onClick={onGetStarted}>Get Started</button>
+            </nav>
+            <div id="pricing" className="md:col-span-2 scroll-mt-24">
+              <h4 className="font-semibold mb-2">Pricing</h4>
+              <p className="text-gray-400">Local storage and document tools are free. Optional Google services may have usage limits or charges.</p>
             </div>
           </div>
           <div className="border-t border-gray-800 mt-8 pt-8 text-center text-gray-500">
