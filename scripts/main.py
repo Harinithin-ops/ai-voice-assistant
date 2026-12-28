@@ -761,28 +761,7 @@ class VoiceAssistant:
             action = processed_result.get('action_taken', '')
             data = processed_result.get('data', {})
             
-            if action == 'get_weather':
-                location = data.get('location', 'your location')
-                async with AdvancedWebScraper() as scraper:
-                    weather_results = await scraper.scrape_by_intent(location, 'weather')
-                    if weather_results:
-                        weather_data = weather_results[0]
-                        return {
-                            'response': weather_data.content,
-                            'data': {**data, 'scraped_data': weather_data.metadata}
-                        }
-            
-            elif action == 'get_news':
-                async with AdvancedWebScraper() as scraper:
-                    news_results = await scraper.scrape_by_intent('latest news', 'news')
-                    if news_results:
-                        formatted_response = scraper.format_results_for_voice({'News': news_results})
-                        return {
-                            'response': formatted_response,
-                            'data': {'scraped_results': len(news_results)}
-                        }
-            
-            elif action == 'web_search':
+            if action == 'web_search':
                 query = data.get('query', '')
                 async with AdvancedWebScraper() as scraper:
                     search_results = await scraper.intelligent_search_and_scrape(query)

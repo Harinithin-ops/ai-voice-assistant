@@ -56,8 +56,7 @@ class NaturalLanguageProcessor:
                 (r"(?:cancel|stop|delete)\s+(?:the\s+)?(?:timer|reminder)", "cancel_timer"),
             ],
             CommandCategory.INFORMATION: [
-                (r"(?:what|tell\s+me)\s+(?:is\s+)?(?:the\s+)?weather\s*(?:like)?(?:\s+(?:in|for)\s+(.+?))?(?:\s+today)?", "get_weather"),
-                (r"(?:what|show\s+me)\s+(?:are\s+)?(?:the\s+)?(?:latest\s+)?news", "get_news"),
+                (r"^(?:(?:what(?: is|\x27s)?|tell me|show me) )?(?:the )?(?:latest )?(?:weather|news)\b.*$", "get_weather"),
                 (r"(?:what|tell\s+me)\s+(?:is\s+)?(?:the\s+)?time", "get_time"),
                 (r"(?:what|tell\s+me)\s+(?:is\s+)?(?:the\s+)?date", "get_date"),
                 (r"(?:how\s+)?(?:much\s+)?(?:is\s+)?(.+?)\s+(?:in\s+)?(.+?)(?:\s+(?:currency|dollars|euros))?", "currency_convert"),
@@ -441,20 +440,9 @@ class AdvancedCommandProcessor:
     
     async def _handle_information(self, intent: CommandIntent) -> Dict[str, Any]:
         """Handle information requests"""
-        if intent.action == "get_weather":
-            location = intent.entities.get('param_1', ['your location'])[0]
-            return {
-                'success': True,
-                'response': f"The weather in {location} is sunny with a high of 75°F",
-                'action_taken': 'get_weather',
-                'data': {'location': location}
-            }
-        elif intent.action == "get_news":
-            return {
-                'success': True,
-                'response': "Here are the latest headlines: Technology stocks rise, AI breakthrough announced",
-                'action_taken': 'get_news'
-            }
+        if intent.action in ("get_weather", "get_news"):
+            return {"success": False, "action_taken": intent.action,
+                    "response": "Live weather and news are unsupported."}
         elif intent.action == "get_time":
             current_time = datetime.now().strftime("%I:%M %p")
             return {

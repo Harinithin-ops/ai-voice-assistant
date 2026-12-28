@@ -60,3 +60,9 @@ class Fixes(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.bot.process_command("calculate " + expr)).data["result"], value)
         for expr in ["1/0", "2**99", "abs(1)"]:
             self.assertFalse((await self.bot.process_command("calculate " + expr)).success)
+
+    async def test_live_information(self):
+        for command in ["what's the weather in London?", "latest news"]:
+            result = await self.bot.process_command(command)
+            self.assertFalse(result.success)
+            self.assertIn("unsupported", result.response)

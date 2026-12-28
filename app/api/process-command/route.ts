@@ -85,6 +85,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ response: "Hello! How can I help?", source: "frontend" })
     }
 
+    if (/^(?:(?:what(?: is|\x27s)?|tell me|show me) )?(?:the )?(?:latest )?(?:weather|news)\b/.test(lowerCommand)) {
+      return NextResponse.json({ success: false, response: "Live weather and news are unsupported." })
+    }
     const arithmetic = /^(?:calculate|compute)\s|^what is\s+[-(\d.]/.test(lowerCommand)
     if (!arithmetic && isQuestion(command)) {
       const result = await searchWeb(command)
