@@ -8,7 +8,7 @@ This AI Voice Assistant is a full-stack application combining a modern React fro
 ```
 ┌─────────────────┐    ┌──────────────────┐    ┌─────────────────┐
 │   Frontend      │    │   Backend API    │    │   AI Services   │
-│   (Next.js)     │◄──►│   (FastAPI)      │◄──►│   (Gemini AI)   │
+│   (Next.js)     │◄──►│   (FastAPI)      │◄──►│   (Whisper)     │
 └─────────────────┘    └──────────────────┘    └─────────────────┘
          │                       │                       │
          ▼                       ▼                       ▼
@@ -78,7 +78,7 @@ This AI Voice Assistant is a full-stack application combining a modern React fro
 - **Pydantic 2.5.0**: Data validation and serialization
 
 ### AI & Machine Learning
-- **Google Generative AI 0.3.2**: Gemini AI integration
+- faster-whisper transcribes recordings on CPU using int8. Next.js calls Ollama locally to summarize Wikipedia sources. See README.md for model settings.
 - **NumPy**: Numerical computing
 - **SQLite3**: Lightweight database for AI features
 - **Custom AI Features Manager**: Conversation memory and user preferences
@@ -117,7 +117,7 @@ This AI Voice Assistant is a full-stack application combining a modern React fro
 ```typescript
 // Multi-API Speech Recognition
 - Web Speech API (primary)
-- Gemini API (fallback)
+- Local faster-whisper recordings and offline Vosk commands
 - Confidence-based confirmation
 - Real-time audio visualization
 - Cross-browser compatibility

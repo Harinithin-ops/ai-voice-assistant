@@ -132,7 +132,7 @@ test("microphone previews interim speech, confirms uncertain words and cancels p
   const commands = [], confirmations = [], errors = []
   let preview
   const render = isListening => root.render(React.createElement(SpeechRecognitionManager, {
-    isListening, useGemini: false,
+    isListening, useWhisper: false,
     onTranscript: text => commands.push(text),
     onInterim: text => { preview = text },
     onConfirmationNeeded: text => confirmations.push(text),

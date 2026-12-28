@@ -10,23 +10,23 @@ declare global {
 }
 
 interface SpeechRecognitionManagerProps {
-  onTranscript: (transcript: string, confidence: number, method: "web-api" | "gemini-api") => void
+  onTranscript: (transcript: string, confidence: number, method: "web-api" | "whisper") => void
   onReady?: () => void
   onInterim?: (text: string) => void
   onError: (error: string) => void
   isListening: boolean
-  useGemini: boolean
+  useWhisper: boolean
   onConfirmationNeeded?: (transcript: string, confidence: number) => void
 }
 
 export function SpeechRecognitionManager(props: SpeechRecognitionManagerProps) {
-  const { isListening, useGemini } = props
+  const { isListening, useWhisper } = props
   const handlers = useRef(props)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   useEffect(() => { handlers.current = props })
 
   useEffect(() => {
-    if (!isListening || useGemini) return
+    if (!isListening || useWhisper) return
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
     if (!Recognition) {
       handlers.current.onError("Browser recognition unavailable. Try a supported browser or type a command.")
@@ -104,7 +104,7 @@ export function SpeechRecognitionManager(props: SpeechRecognitionManagerProps) {
         try { recognition.abort() } catch { /* Already stopped */ }
       }
     }
-  }, [isListening, useGemini])
+  }, [isListening, useWhisper])
 
   useEffect(() => () => {
     const recorder = mediaRecorderRef.current
@@ -116,7 +116,7 @@ export function SpeechRecognitionManager(props: SpeechRecognitionManagerProps) {
   }, [])
 
   useEffect(() => {
-    if (!useGemini) return
+    if (!useWhisper) return
     if (!isListening) {
       const recorder = mediaRecorderRef.current
       if (recorder?.state === "recording") recorder.stop()
@@ -147,7 +147,7 @@ export function SpeechRecognitionManager(props: SpeechRecognitionManagerProps) {
             if (mediaRecorderRef.current !== recorder) return
             if (!response.ok) return handlers.current.onError(data.error || "Transcription failed")
             if (window.confirm("Run this command? " + data.transcript)) {
-              handlers.current.onTranscript(data.transcript, 0, "gemini-api")
+              handlers.current.onTranscript(data.transcript, 0, "whisper")
             }
           } catch {
             handlers.current.onError("Transcription failed")
@@ -162,7 +162,7 @@ export function SpeechRecognitionManager(props: SpeechRecognitionManagerProps) {
     }
     record().catch(() => { if (!cancelled) handlers.current.onError("Microphone unavailable") })
     return () => { cancelled = true }
-  }, [isListening, useGemini])
+  }, [isListening, useWhisper])
 
   return null
 }

@@ -27,7 +27,7 @@ interface Command {
   response: string
   timestamp: Date
   status: "success" | "error" | "processing"
-  recognitionMethod?: "web-api" | "gemini-api" | "local"
+  recognitionMethod?: "web-api" | "whisper" | "local"
   confidence?: number
   searchResults?: SearchResult[]
   searchQuery?: string
@@ -71,7 +71,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
   const [mode, setMode] = useState(localAvailable ? "local" : "browser")
   const questionMode = mode === "question"
   const local = mode === "local" || questionMode
-  const useGeminiAPI = mode === "gemini"
+  const useWhisperAPI = mode === "whisper"
   const [micReady, setMicReady] = useState(false)
   const [wakeWordEnabled, setWakeWordEnabled] = useState(false)
   const [isScreenOff, setIsScreenOff] = useState(false)
@@ -95,7 +95,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
   })
 
   const [power, setPower] = useState<{ command: string; ticket: string; message: string } | null>(null)
-  const processCommand = async (transcript: string, confidence: number, method: "web-api" | "gemini-api" | "local" | "typed", confirmation?: string) => {
+  const processCommand = async (transcript: string, confidence: number, method: "web-api" | "whisper" | "local" | "typed", confirmation?: string) => {
     setPower(null)
     const commandId = Date.now().toString()
     const newCommand: Command = {
@@ -177,7 +177,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
     }
   }
 
-  const handleTranscript = (transcript: string, confidence: number, method: "web-api" | "gemini-api" | "local" | "typed") => {
+  const handleTranscript = (transcript: string, confidence: number, method: "web-api" | "whisper" | "local" | "typed") => {
     setCurrentTranscript("")
     setSpeechError("")
     processCommand(transcript, confidence, method)
@@ -234,7 +234,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
 
   // Wake Word Detector
   useEffect(() => {
-    if (!wakeWordEnabled || isListening || isSpeaking || pendingConfirmation || useGeminiAPI) return
+    if (!wakeWordEnabled || isListening || isSpeaking || pendingConfirmation || useWhisperAPI) return
 
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
     if (!SpeechRecognition) {
@@ -315,7 +315,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
         wakeWordRecognition.stop()
       } catch (e) {}
     }
-  }, [isListening, isSpeaking, wakeWordEnabled, ttsSettings.enabled, ttsSettings.autoSpeak, pendingConfirmation, useGeminiAPI])
+  }, [isListening, isSpeaking, wakeWordEnabled, ttsSettings.enabled, ttsSettings.autoSpeak, pendingConfirmation, useWhisperAPI])
 
   // Pause mic while TTS is speaking to avoid feedback; resume if it was previously on
   useEffect(() => {
@@ -356,7 +356,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
         onTranscript={handleTranscript}
         onError={handleError}
         isListening={isListening && !local}
-        useGemini={useGeminiAPI}
+        useWhisper={useWhisperAPI}
         onConfirmationNeeded={handleConfirmationNeeded}
       />
 
@@ -525,7 +525,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
                               : "Click the microphone to start"}
                       </p>
                       
-                      {!isListening && !useGeminiAPI && wakeWordEnabled && !isSpeaking && (
+                      {!isListening && !useWhisperAPI && wakeWordEnabled && !isSpeaking && (
                         <div className="inline-block px-4 py-1.5 rounded-full bg-green-500/10 border border-green-500/20 text-green-400 text-sm font-medium animate-pulse">
                           Say "Hey Assistant" to wake me up
                         </div>
@@ -567,7 +567,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
                         {localAvailable && <option value="local">Local desktop commands (English)</option>}
                         {localAvailable && <option value="question">Ask a question (English)</option>}
                         <option value="browser">Browser speech</option>
-                        <option value="gemini">Send audio to Gemini when stopped</option>
+                        <option value="whisper">Local faster-whisper (transcribe on stop)</option>
                       </select>
                       <label className="flex items-center gap-3 cursor-pointer glass-effect rounded-full px-4 py-2 hover:bg-white/5 transition-colors border border-gray-700/50">
                         <input

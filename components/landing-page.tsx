@@ -51,7 +51,7 @@ export function LandingPage({ onGetStarted, onShowLogin }: LandingPageProps) {
     {
       icon: <Shield className="h-8 w-8" />,
       title: "Privacy First",
-      description: "Manage saved commands in this browser and choose whether to send recordings to Gemini.",
+      description: "Manage saved commands in this browser and transcribe recordings locally with faster-whisper.",
     },
     {
       icon: <Users className="h-8 w-8" />,

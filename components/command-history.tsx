@@ -16,7 +16,7 @@ interface Command {
   response: string
   timestamp: Date
   status: "success" | "error" | "processing"
-  recognitionMethod?: "web-api" | "gemini-api" | "local"
+  recognitionMethod?: "web-api" | "whisper" | "local"
   confidence?: number
   searchResults?: SearchResult[]
   searchQuery?: string
@@ -60,9 +60,9 @@ export function CommandHistory({ commands }: CommandHistoryProps) {
     }
   }
 
-  const getRecognitionIcon = (method?: "web-api" | "gemini-api" | "local") => {
+  const getRecognitionIcon = (method?: "web-api" | "whisper" | "local") => {
     switch (method) {
-      case "gemini-api":
+      case "whisper":
         return <Brain className="w-3 h-3 text-primary" />
       case "web-api":
         return <Zap className="w-3 h-3 text-secondary" />
@@ -89,7 +89,7 @@ export function CommandHistory({ commands }: CommandHistoryProps) {
                   {command.recognitionMethod && (
                     <Badge variant="secondary" className="text-xs flex items-center gap-1 px-2 py-0.5">
                       {getRecognitionIcon(command.recognitionMethod)}
-                      {command.recognitionMethod === "gemini-api" ? "Gemini" : command.recognitionMethod === "local" ? "Local" : "Web API"}
+                      {command.recognitionMethod === "whisper" ? "Whisper" : command.recognitionMethod === "local" ? "Local" : "Web API"}
                     </Badge>
                   )}
                   {command.confidence && command.confidence > 0 && (

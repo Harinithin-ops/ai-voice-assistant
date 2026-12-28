@@ -8,3 +8,12 @@ test("assistant data and Python caches stay local", () => {
   assert.equal(git("ls-files", "*ai_features.db", "*__pycache__/*"), "")
   for (const path of paths) assert.equal(git("check-ignore", path), path)
 })
+
+test("local speech labels and setup stay aligned", async () => {
+  const { readFileSync } = await import("node:fs")
+  const instructions = readFileSync("README.md", "utf8")
+  assert.match(readFileSync("components/voice-assistant.tsx", "utf8"), /Local faster-whisper/)
+  for (const phrase of ["setup:token", "ollama pull", "WHISPER_MODEL", "OLLAMA_MODEL"]) {
+    assert.ok(instructions.includes(phrase))
+  }
+})
