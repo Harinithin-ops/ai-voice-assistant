@@ -1,3 +1,4 @@
+from arithmetic import calculate
 import re
 import json
 from typing import Dict, List, Optional, Tuple, Any
@@ -518,16 +519,14 @@ class AdvancedCommandProcessor:
         if intent.action == "calculate":
             expression = intent.entities.get('param_1', [''])[0]
             try:
-                # Simple math evaluation (in production, use a proper math parser)
-                # This is a simplified version for demo purposes
-                result = "42"  # Placeholder
+                result = calculate(expression)
                 return {
                     'success': True,
                     'response': f"The result of {expression} is {result}",
                     'action_taken': 'calculate',
                     'data': {'expression': expression, 'result': result}
                 }
-            except:
+            except (ValueError, SyntaxError, ArithmeticError):
                 return {
                     'success': False,
                     'response': f"I couldn't calculate {expression}",

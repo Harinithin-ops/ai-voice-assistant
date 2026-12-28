@@ -54,3 +54,9 @@ class Fixes(unittest.IsolatedAsyncioTestCase):
 
     def test_no_scraper(self):
         self.assertNotIn("/api/scrape-content", main.app.openapi()["paths"])
+
+    async def test_calculator(self):
+        for expr, value in [("25 plus 17", 42), ("3 plus 4 times 5", 23), ("(5 - 1) / 2", 2)]:
+            self.assertEqual((await self.bot.process_command("calculate " + expr)).data["result"], value)
+        for expr in ["1/0", "2**99", "abs(1)"]:
+            self.assertFalse((await self.bot.process_command("calculate " + expr)).success)

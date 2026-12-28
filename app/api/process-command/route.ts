@@ -85,7 +85,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ response: "Hello! How can I help?", source: "frontend" })
     }
 
-    if (isQuestion(command)) {
+    const arithmetic = /^(?:calculate|compute)\s|^what is\s+[-(\d.]/.test(lowerCommand)
+    if (!arithmetic && isQuestion(command)) {
       const result = await searchWeb(command)
       if (!result.ok) return result
       const data = await result.json()
@@ -95,7 +96,7 @@ export async function POST(request: NextRequest) {
         source: "web_search", searchQuery: command,
       })
     }
-    if (isSystemCommand(command)) {
+    if (arithmetic || isSystemCommand(command)) {
       console.log("[v0] Detected system command:", command)
       const backendAvailable = await checkBackendAvailability()
 
