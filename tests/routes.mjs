@@ -37,13 +37,13 @@ try {
     "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
     "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj",
     "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
-    "5 0 obj << /Length 47 >> stream",
-    "BT /F1 12 Tf 20 200 Td (What is blue?) Tj ET",
+    "5 0 obj << /Length 87 >> stream",
+    "BT /F1 12 Tf 20 200 Td (What is) Tj 0 -20 Td (blue?) Tj 0 -20 Td (Why?) Tj ET",
     "endstream", "endobj", "trailer << /Root 1 0 R /Size 6 >>", "%%EOF"
   ].join("\n")
   pdf.append("pdf", new Blob([file], { type: "application/pdf" }), "test.pdf")
   const result = await post("extract-pdf-questions", pdf, 200)
-  assert.deepEqual(result.questions, ["What is blue?"])
+  assert.deepEqual(result.questions, ["What is blue?", "Why?"])
   await post("process-command", "{}", 400)
   for (const command of ["What's the time?", "What is the date?", "search for what is the time"]) {
     const clock = await post("process-command", JSON.stringify({ command }), 200)

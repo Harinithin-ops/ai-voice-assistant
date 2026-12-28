@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "PDF must be under 10 MB." }, { status: 413 })
     }
     const { text } = await extractText(new Uint8Array(await pdfFile.arrayBuffer()))
-    const questions = text.flatMap(page => page.match(/[^?\n]+\?/g) ?? [])
+    const questions = text.flatMap(page => page.replace(/\s+/g, " ").match(/[^?]+\?/g) ?? [])
       .map(question => question.trim()).filter(Boolean)
     if (!questions.length) {
       return NextResponse.json({ error: "No selectable text ending in a question mark found." }, { status: 422 })
