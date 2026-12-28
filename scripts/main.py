@@ -896,44 +896,6 @@ async def analyze_command(request: CommandRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/api/scrape-content")
-async def scrape_content(request: dict):
-    """Direct web scraping endpoint"""
-    try:
-        query = request.get('query', '')
-        content_type = request.get('type', 'general')
-        max_results = request.get('max_results', 5)
-        
-        async with AdvancedWebScraper() as scraper:
-            if request.get('url'):
-                result = await scraper.scrape_specific_site(request['url'])
-                return {
-                    'success': True,
-                    'results': [result.__dict__],
-                    'formatted_response': result.content
-                }
-            else:
-                results = await scraper.intelligent_search_and_scrape(query, max_results)
-                formatted_response = scraper.format_results_for_voice(results)
-                
-                serialized_results = {}
-                for source, source_results in results.items():
-                    serialized_results[source] = [result.__dict__ for result in source_results]
-                
-                return {
-                    'success': True,
-                    'results': serialized_results,
-                    'formatted_response': formatted_response,
-                    'total_results': sum(len(source_results) for source_results in results.values())
-                }
-        
-    except Exception as e:
-        return {
-            'success': False,
-            'error': str(e),
-            'formatted_response': f"Scraping failed: {str(e)}"
-        }
-
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="127.0.0.1", port=8002)

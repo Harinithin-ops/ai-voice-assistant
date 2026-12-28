@@ -51,3 +51,6 @@ class Fixes(unittest.IsolatedAsyncioTestCase):
                 pass
             del os.environ["BACKEND_TOKEN"]
             self.assertEqual(client.get("/api/health").status_code, 401)
+
+    def test_no_scraper(self):
+        self.assertNotIn("/api/scrape-content", main.app.openapi()["paths"])
