@@ -1,3 +1,5 @@
+import uuid
+import sys
 from arithmetic import calculate
 import re
 import json
@@ -51,7 +53,7 @@ class NaturalLanguageProcessor:
             ],
             CommandCategory.TIMER_REMINDER: [
                 (r"(?:set\s+(?:a\s+)?)?timer\s+(?:for\s+)?(\d+)\s*(minute|min|second|sec|hour)s?", "set_timer"),
-                (r"(?:remind\s+me\s+)?(?:in\s+)?(\d+)\s*(minute|min|hour)s?\s+(?:to\s+)?(.+)", "set_reminder"),
+                (r"^(?:set (?:a )?reminder|remind me)(?: (.*))?$", "set_reminder"),
                 (r"(?:what|show)\s+(?:are\s+)?(?:my\s+)?(?:timer|reminder)s?", "list_timers"),
                 (r"(?:cancel|stop|delete)\s+(?:the\s+)?(?:timer|reminder)", "cancel_timer"),
             ],
@@ -389,30 +391,47 @@ class AdvancedCommandProcessor:
         
         return {'success': False, 'response': "Unknown system control command."}
     
+    async def _ring(self, timer_id, seconds, message):
+        await asyncio.sleep(seconds)
+        self.active_timers.pop(timer_id, None)
+        await asyncio.to_thread(self._alert, message)
+
+    @staticmethod
+    def _alert(message):
+        if sys.platform == "win32":
+            import ctypes
+            import winsound
+            winsound.MessageBeep()
+            ctypes.windll.user32.MessageBoxW(None, message, "VoiceAI Pro", 0x40040)
+        else:
+            print("\a" + message, flush=True)
+
     async def _handle_timer_reminder(self, intent: CommandIntent) -> Dict[str, Any]:
         """Handle timer and reminder commands"""
-        if intent.action == "set_timer":
-            duration = intent.entities.get('param_1', ['5'])[0]
-            unit = intent.entities.get('param_2', ['minute'])[0]
-            
-            # Convert to seconds
-            multipliers = {'second': 1, 'sec': 1, 'minute': 60, 'min': 60, 'hour': 3600}
-            seconds = int(duration) * multipliers.get(unit, 60)
-            
-            timer_id = f"timer_{len(self.active_timers) + 1}"
+        if intent.action in ("set_timer", "set_reminder"):
+            message = "Timer finished"
+            if intent.action == "set_reminder":
+                text = intent.entities.get("param_1", [""])[0]
+                match = re.search(r"\b(?:in |for )?(\d+)\s*(minute|min|second|sec|hour)s?\b", text)
+                if not match:
+                    return {"success": False, "response": "Try 'set a reminder in 5 minutes to stretch'."}
+                duration, unit = match.groups()
+                label = (text[:match.start()] + text[match.end():]).strip()
+                message = re.sub(r"^(?:to|for) ", "", label) or "Reminder"
+            else:
+                duration, unit = (intent.entities[k][0] for k in ("param_1", "param_2"))
+            seconds = int(duration) * {"second": 1, "sec": 1, "minute": 60, "min": 60, "hour": 3600}[unit]
+            if not 0 < seconds <= 31536000:
+                return {"success": False, "response": "Choose a duration from one second to one year."}
+            timer_id = uuid.uuid4().hex[:8]
             self.active_timers[timer_id] = {
-                'duration': seconds,
-                'start_time': datetime.now(),
-                'end_time': datetime.now() + timedelta(seconds=seconds)
+                "end_time": datetime.now() + timedelta(seconds=seconds),
+                "task": asyncio.create_task(self._ring(timer_id, seconds, message))
             }
-            
-            return {
-                'success': True,
-                'response': f"Timer set for {duration} {unit}{'s' if int(duration) > 1 else ''}",
-                'action_taken': 'set_timer',
-                'data': {'timer_id': timer_id, 'duration': seconds, 'unit': unit}
-            }
-        
+            kind = "Reminder" if intent.action == "set_reminder" else "Timer"
+            return {"success": True, "response": f"{kind} set for {duration} {unit}{'s' if int(duration) != 1 else ''}",
+                    "action_taken": intent.action, "data": {"timer_id": timer_id, "duration": seconds, "unit": unit}}
+
         elif intent.action == "list_timers":
             if not self.active_timers:
                 return {

@@ -66,3 +66,15 @@ class Fixes(unittest.IsolatedAsyncioTestCase):
             result = await self.bot.process_command(command)
             self.assertFalse(result.success)
             self.assertIn("unsupported", result.response)
+
+    async def test_alerts(self):
+        processor = self.bot.command_processor
+        for command, expected in [("set a timer for 2 seconds", "Timer finished"),
+                                  ("set a reminder in 2 seconds to stretch", "stretch"),
+                                  ("remind me to read in 2 seconds", "read")]:
+            with patch.object(processor, "_alert") as alert, patch("asyncio.sleep", new_callable=AsyncMock) as sleep:
+                result = await self.bot.process_command(command)
+                await processor.active_timers[result.data["timer_id"]]["task"]
+                sleep.assert_awaited_once_with(2)
+                alert.assert_called_once_with(expected)
+                self.assertFalse(processor.active_timers)

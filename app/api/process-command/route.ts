@@ -61,7 +61,7 @@ function isSystemCommand(command: string): boolean {
   // The backend is responsible for deciding whether to open a local application or a URL
   if (lowerCommand.startsWith("open ") || /^(?:mute|unmute)\b/.test(lowerCommand)) return true
 
-  const systemOps = ["screenshot", "volume", "brightness", "timer", "reminder", "turn off", "turn on", "sleep", "shutdown", "shut down", "restart", "lock"]
+  const systemOps = ["screenshot", "volume", "brightness", "timer", "reminder", "remind me", "turn off", "turn on", "sleep", "shutdown", "shut down", "restart", "lock"]
   if (systemOps.some((op) => lowerCommand.includes(op))) return true
 
   return false
@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, response: "Live weather and news are unsupported." })
     }
     const arithmetic = /^(?:calculate|compute)\s|^what is\s+[-(\d.]/.test(lowerCommand)
-    if (!arithmetic && isQuestion(command)) {
+    if (!arithmetic && !/^(what|show).*\b(timers|reminders)\b/.test(lowerCommand) && isQuestion(command)) {
       const result = await searchWeb(command)
       if (!result.ok) return result
       const data = await result.json()
