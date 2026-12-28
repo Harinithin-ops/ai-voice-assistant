@@ -1,3 +1,4 @@
+import { backendFetch } from "@/lib/backend"
 import { searchWeb } from "@/lib/web-search"
 import { type NextRequest, NextResponse } from "next/server"
 
@@ -5,8 +6,7 @@ import { isQuestion } from "@/lib/question-summary"
 
 async function checkBackendAvailability(): Promise<boolean> {
   try {
-    const backendUrl = process.env.BACKEND_URL || "http://localhost:8002"
-    const response = await fetch(`${backendUrl}/api/health`, {
+    const response = await backendFetch("health", {
       method: "GET",
       headers: { "Content-Type": "application/json" },
       signal: AbortSignal.timeout(2000),
@@ -20,8 +20,7 @@ async function checkBackendAvailability(): Promise<boolean> {
 
 async function delegateToBackend(command: string, confirmation?: string): Promise<{ response: string; action: any; success: boolean }> {
   try {
-    const backendUrl = process.env.BACKEND_URL || "http://localhost:8002"
-    const response = await fetch(`${backendUrl}/api/process-command`, {
+    const response = await backendFetch("process-command", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -70,6 +69,10 @@ function isSystemCommand(command: string): boolean {
 
 export async function POST(request: NextRequest) {
   try {
+    const origin = request.headers.get("origin")
+    if (origin && origin !== "http://" + request.headers.get("host")) {
+      return NextResponse.json({ error: "Invalid origin" }, { status: 403 })
+    }
     const body = await request.json().catch(() => null)
     const command = typeof body?.command === "string" ? body.command.trim() : ""
     if (!command) return NextResponse.json({ error: "Command required" }, { status: 400 })

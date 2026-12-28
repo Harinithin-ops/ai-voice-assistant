@@ -38,3 +38,16 @@ class Fixes(unittest.IsolatedAsyncioTestCase):
             self.power.assert_not_called()
             await self.bot.process_command(command, confirmation=pending.data["ticket"])
             self.power.assert_awaited_once_with(action)
+
+    def test_api_auth(self):
+        from fastapi.testclient import TestClient
+        from starlette.websockets import WebSocketDisconnect
+        with patch.dict(os.environ, BACKEND_TOKEN="test-token"), TestClient(main.app) as client:
+            for path in ["/", "/api/health", "/docs", "/api/analyze-command"]:
+                self.assertEqual(client.get(path).status_code, 401)
+            self.assertEqual(client.get("/api/health", headers={"Authorization": "Bearer wrong"}).status_code, 401)
+            self.assertEqual(client.get("/api/health", headers={"Authorization": "Bearer test-token"}).status_code, 200)
+            with self.assertRaises(WebSocketDisconnect), client.websocket_connect("/api/local-speech"):
+                pass
+            del os.environ["BACKEND_TOKEN"]
+            self.assertEqual(client.get("/api/health").status_code, 401)

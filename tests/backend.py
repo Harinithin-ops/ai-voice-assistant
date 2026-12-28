@@ -1,5 +1,9 @@
 """Smoke tests against the local desktop service without executing device actions."""
 import json
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+load_dotenv(Path(__file__).resolve().parents[1] / ".env.local")
 from urllib.request import Request, urlopen
 import unittest
 
@@ -7,7 +11,7 @@ import unittest
 def api(path, command=None):
     data = None if command is None else json.dumps({"command": command}).encode()
     request = Request("http://127.0.0.1:8002/api/" + path, data=data,
-                      headers={"Content-Type": "application/json"})
+                      headers={"Authorization": "Bearer " + os.environ["BACKEND_TOKEN"], "Content-Type": "application/json"})
     with urlopen(request, timeout=10) as response:
         return json.load(response)
 

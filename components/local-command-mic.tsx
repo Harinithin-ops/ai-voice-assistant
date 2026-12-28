@@ -53,7 +53,7 @@ export function LocalCommandMic(props: Props) {
       const source = context.createMediaStreamSource(stream)
       const processor = new AudioWorkletNode(context, "command-pcm")
       node = processor
-      const ws = new WebSocket("ws://127.0.0.1:8002/api/local-speech" + (callbacks.current.questionMode ? "?mode=question" : ""))
+      const ws = new WebSocket("ws://" + location.host + "/api/local-speech" + (callbacks.current.questionMode ? "?mode=question" : ""))
       socket = ws
       ws.onerror = ws.onclose = () => fail("Local speech service unavailable. Start the desktop backend or choose browser speech.")
       ws.onmessage = event => {

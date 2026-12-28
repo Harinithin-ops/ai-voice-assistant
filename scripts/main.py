@@ -1,5 +1,6 @@
 from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
+from pathlib import Path
+from starlette.responses import JSONResponse
 from pydantic import BaseModel
 import asyncio
 import secrets
@@ -22,20 +23,30 @@ from web_scraper import AdvancedWebScraper, ScrapedContent
 from ai_features import AIFeaturesManager
 
 # Load environment variables
+load_dotenv(Path(__file__).resolve().parents[1] / ".env.local")
 load_dotenv()
 
 app = FastAPI(title="AI Voice Assistant Backend", version="1.0.0")
 
 app.include_router(speech_router)
 
-# Configure CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:3000", "https://*.vercel.app"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+class BackendAuth:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            token = os.environ.get("BACKEND_TOKEN")
+            supplied = dict(scope["headers"]).get(b"authorization", b"")
+            if not token or not secrets.compare_digest(supplied, ("Bearer " + token).encode()):
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                    return
+                return await JSONResponse({"error": "Unauthorized"}, status_code=401)(scope, receive, send)
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(BackendAuth)
 
 # Configure Gemini AI
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")

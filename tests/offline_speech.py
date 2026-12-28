@@ -8,7 +8,7 @@ from websockets.asyncio.client import connect
 
 
 async def recognize(pcm):
-    async with connect("ws://127.0.0.1:8002/api/local-speech", origin="http://localhost:3000") as ws:
+    async with connect("ws://localhost:3000/api/local-speech", origin="http://localhost:3000") as ws:
         assert json.loads(await asyncio.wait_for(ws.recv(), 12)).get("ready")
         for offset in range(0, len(pcm), 3200):
             await ws.send(pcm[offset:offset + 3200])
