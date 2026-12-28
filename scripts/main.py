@@ -17,7 +17,6 @@ from bs4 import BeautifulSoup
 import pyautogui
 import json
 from dotenv import load_dotenv
-from local_speech import router as speech_router
 from command_processor import AdvancedCommandProcessor
 from web_scraper import AdvancedWebScraper, ScrapedContent
 from ai_features import AIFeaturesManager
@@ -25,6 +24,7 @@ from ai_features import AIFeaturesManager
 # Load environment variables
 load_dotenv(Path(__file__).resolve().parents[1] / ".env.local")
 load_dotenv()
+from local_speech import router as speech_router
 
 app = FastAPI(title="AI Voice Assistant Backend", version="1.0.0")
 

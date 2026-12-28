@@ -101,3 +101,11 @@ class Fixes(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.json()["transcript"], "open calculator")
             model.assert_called_once_with("small", device="cpu", compute_type="int8")
         transcription.model.cache_clear()
+
+    def test_model_override(self):
+        import transcription
+        transcription.model.cache_clear()
+        with patch.dict(os.environ, WHISPER_MODEL="tiny"), patch("faster_whisper.WhisperModel") as factory:
+            transcription.model()
+            factory.assert_called_once_with("tiny", device="cpu", compute_type="int8")
+        transcription.model.cache_clear()

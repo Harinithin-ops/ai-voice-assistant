@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from io import BytesIO
 from threading import Lock
@@ -10,7 +11,7 @@ lock = Lock()
 @lru_cache(maxsize=1)
 def model():
     from faster_whisper import WhisperModel
-    return WhisperModel("small", device="cpu", compute_type="int8")
+    return WhisperModel(os.getenv("WHISPER_MODEL") or "small", device="cpu", compute_type="int8")
 
 
 def transcribe(audio: UploadFile):

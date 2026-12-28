@@ -30,6 +30,10 @@ test("local chat receives sources and no tools, with extractive fallback", async
   assert.equal(payload.think, false)
   assert.equal(payload.tools, undefined)
   assert.ok(payload.messages[1].content.includes(extract))
+  process.env.OLLAMA_MODEL = "alternate"
+  await searchWeb(question)
+  assert.equal(payload.model, "alternate")
+  delete process.env.OLLAMA_MODEL
   ok = false
   assert.equal((await (await searchWeb(question)).json()).response, extract)
 })
