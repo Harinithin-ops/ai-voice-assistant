@@ -18,7 +18,7 @@ async function post(path, body, status) {
 try {
   assert.equal((await fetch(base)).status, 200)
   await post("web-search", JSON.stringify({ query: " " }), 400)
-  if (!process.env.GEMINI_API_KEY && !process.env.GOOGLE_API_KEY) {
+  {
     const result = await post("web-search", JSON.stringify({ query: "latest weather today" }), 200)
     assert.equal(result.success, false)
     assert.deepEqual(result.searchResults, [])
@@ -56,7 +56,7 @@ try {
   assert.equal(timer.success, false)
   const opened = await post("process-command", JSON.stringify({ command: "open google" }), 200)
   assert.equal(opened.action.url, "https://www.google.com")
-  if (!process.env.GEMINI_API_KEY && !process.env.GOOGLE_API_KEY) {
+  {
     const search = await post("process-command", JSON.stringify({ command: "search for clouds" }), 200)
     assert.equal(search.source, "web_search")
   }

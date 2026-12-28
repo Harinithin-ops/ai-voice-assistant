@@ -1,14 +1,9 @@
 import { NextResponse } from "next/server"
 import { articleTitles, cleanQuestion, summarize, topic, type SearchResult } from "./question-summary"
 
-const googleKey = process.env.GOOGLE_API_KEY
-const engine = process.env.SEARCH_ENGINE_ID
-
-async function fetchResults(question: string, google: boolean, direct = false): Promise<SearchResult[]> {
-  const url = new URL(google ? "https://www.googleapis.com/customsearch/v1" : "https://en.wikipedia.org/w/api.php")
-  const params = google ? {
-    key: googleKey!, cx: engine!, q: question, num: "5"
-  } : {
+async function fetchResults(question: string, direct = false): Promise<SearchResult[]> {
+  const url = new URL("https://en.wikipedia.org/w/api.php")
+  const params = {
     action: "query", format: "json", formatversion: "2",
     ...(direct ? { titles: articleTitles(question).join("|"), redirects: "1" }
       : { generator: "search", gsrsearch: topic(question), gsrlimit: "5", gsrnamespace: "0" }),
@@ -24,11 +19,11 @@ async function fetchResults(question: string, google: boolean, direct = false): 
   const data = await response.json()
   if (data.error) throw new Error("Search provider rejected the query")
   type Page = { title: string; link?: string; snippet?: string; extract?: string; index?: number; pageprops?: { disambiguation?: string } }
-  const pages: Page[] = (google ? data.items : data.query?.pages) ?? []
+  const pages: Page[] = (data.query?.pages) ?? []
   return pages.sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).flatMap(page => {
     if (!page.title || page.pageprops?.disambiguation !== undefined) return []
-    const link = google ? page.link : "https://en.wikipedia.org/wiki/" + encodeURIComponent(page.title.replaceAll(" ", "_"))
-    const snippet = (google ? page.snippet : page.extract)?.trim()
+    const link = "https://en.wikipedia.org/wiki/" + encodeURIComponent(page.title.replaceAll(" ", "_"))
+    const snippet = page.extract?.trim()
     if (!link || !URL.canParse(link) || !/^https?:\/\//i.test(link) || !snippet) return []
     const text = snippet.length > 4500 ? snippet.slice(0, 4500).replace(/([.!?])[^.!?]*$/, "$1") : snippet
     return [{ title: page.title, snippet: text, link }]
@@ -60,10 +55,9 @@ export async function searchWeb(input: unknown) {
   const current = /\b(?:today|live|latest|right now|current|breaking news|tomorrow|forecast)\b/i.test(question) ||
     /^(?:news|weather)\b/i.test(question) || /\bweather (?:in|for)\b/i.test(question)
   const providers: Promise<SearchResult[]>[] = []
-  if (googleKey && engine) providers.push(fetchResults(question, true))
   if (!current) {
-    if (articleTitles(question).length) providers.push(fetchResults(question, false, true))
-    providers.push(fetchResults(question, false))
+    if (articleTitles(question).length) providers.push(fetchResults(question, true))
+    providers.push(fetchResults(question))
   }
   const settled = await Promise.allSettled(providers)
   const results = settled.flatMap(result => result.status === "fulfilled" ? result.value : [])
