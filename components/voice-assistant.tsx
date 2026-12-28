@@ -94,7 +94,9 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
     autoSpeak: true,
   })
 
-  const processCommand = async (transcript: string, confidence: number, method: "web-api" | "gemini-api" | "local" | "typed") => {
+  const [power, setPower] = useState<{ command: string; ticket: string; message: string } | null>(null)
+  const processCommand = async (transcript: string, confidence: number, method: "web-api" | "gemini-api" | "local" | "typed", confirmation?: string) => {
+    setPower(null)
     const commandId = Date.now().toString()
     const newCommand: Command = {
       id: commandId,
@@ -114,11 +116,17 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ command: transcript }),
+        body: JSON.stringify({ command: transcript, confirmation }),
       })
 
       const data = await response.json()
       if (!response.ok || typeof data.response !== "string") throw new Error(data.error || "Command failed")
+      if (data.action?.type === "confirm_power") {
+        setIsListening(false)
+        setCommands(prev => prev.filter(item => item.id !== commandId))
+        setPower({ command: transcript, ticket: data.action.ticket, message: data.response })
+        return
+      }
       if (user) {
         void userHistoryService.addHistoryItem({
           userId: user.uid, type: data.source === "web_search" ? "query" : "command", content: transcript, timestamp: newCommand.timestamp,
@@ -590,6 +598,13 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
                   <input className="min-w-0 flex-1 rounded-md border border-gray-600 bg-gray-900 px-3 text-white" maxLength={questionMode ? 489 : 500} id="assistant-command" aria-label="Command" placeholder="Ask a question or type a command" value={typed} onChange={e => setTyped(e.target.value)} />
                   <Button disabled={!typed.trim() || isListening} type="submit">{questionMode ? "Search" : "Send"}</Button>
                 </form>
+                {power && (
+                  <div role="alertdialog" aria-label="Confirm power command" className="mb-4 space-y-2">
+                    <p>{power.message}</p>
+                    <Button variant="destructive" onClick={() => void processCommand(power.command, 1, "typed", power.ticket)}>Confirm</Button>
+                    <Button variant="outline" onClick={() => setPower(null)}>Cancel</Button>
+                  </div>
+                )}
                 {pendingConfirmation && (
                   <div role="alert" className="mb-4 space-y-2">
                     <p>Run “{pendingConfirmation.transcript}”?</p>

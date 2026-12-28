@@ -2,6 +2,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import asyncio
+import secrets
+import time
 import subprocess
 import os
 import platform
@@ -40,6 +42,7 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 
 class CommandRequest(BaseModel):
+    confirmation: Optional[str] = None
     command: str
     use_gemini: Optional[bool] = False
     confidence: Optional[float] = 0.0
@@ -61,6 +64,7 @@ class ConversationRequest(BaseModel):
 
 class VoiceAssistant:
     def __init__(self):
+        self.pending_power = {}
         self.system_info = {
             "os": platform.system(),
             "platform": platform.platform(),
@@ -70,7 +74,7 @@ class VoiceAssistant:
         self.ai_features = AIFeaturesManager()
         self.app_registry = self._load_app_registry()
         
-    async def process_command(self, command: str, use_gemini: bool = False, context: Optional[Dict] = None) -> CommandResponse:
+    async def process_command(self, command: str, use_gemini: bool = False, context: Optional[Dict] = None, confirmation: Optional[str] = None) -> CommandResponse:
         """Main command processing logic with advanced NLP and AI features"""
         try:
             user_id = context.get('user_id', 'default_user') if context else 'default_user'
@@ -96,6 +100,27 @@ class VoiceAssistant:
                     result['response'] = smart_home_result['message']
                     result['data'] = smart_home_result
             
+            if result.get("action_taken") == "system_power":
+                action = result["data"].get("action")
+                if action not in {"sleep", "shutdown", "restart", "lock"}:
+                    return CommandResponse(success=False, response="Invalid power action.")
+                now = time.monotonic()
+                self.pending_power = {k: v for k, v in self.pending_power.items() if v[2] > now}
+                if not confirmation:
+                    if len(self.pending_power) >= 64:
+                        return CommandResponse(success=False, response="Too many pending requests.")
+                    ticket = secrets.token_urlsafe(32)
+                    self.pending_power[ticket] = (command, action, now + 45)
+                    return CommandResponse(success=False, action_taken="confirm_power",
+                        response=f"Confirm {action} within 45 seconds.",
+                        data={"ticket": ticket, "action": action})
+                pending = self.pending_power.pop(confirmation, None)
+                if not pending or pending[:2] != (command, action):
+                    return CommandResponse(success=False, response="Confirmation invalid or expired.")
+                outcome = await self._control_system_power(action)
+                return CommandResponse(success=outcome["success"], response=outcome["message"],
+                                       action_taken="system_power")
+
             if result['success']:
                 executed_result = await self._execute_action(result)
                 result.update(executed_result)
@@ -174,11 +199,6 @@ class VoiceAssistant:
                 power_result = await self._control_screen(direction)
                 return {'execution_status': 'completed' if power_result.get('success') else 'failed', 'power_result': power_result}
                 
-            elif action == "system_power":
-                power_action = data.get('action', 'sleep')
-                power_result = await self._control_system_power(power_action)
-                return {'execution_status': 'completed' if power_result.get('success') else 'failed', 'power_result': power_result}
-            
             elif action == "web_search":
                 query = data.get('query', '')
                 search_result = await self._perform_web_search(query)
@@ -778,7 +798,7 @@ async def process_command(request: CommandRequest):
         result = await assistant.process_command(
             request.command, 
             request.use_gemini,
-            request.context
+            request.context, request.confirmation
         )
         return result
     except Exception as e:

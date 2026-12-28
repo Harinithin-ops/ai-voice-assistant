@@ -18,7 +18,7 @@ async function checkBackendAvailability(): Promise<boolean> {
   }
 }
 
-async function delegateToBackend(command: string): Promise<{ response: string; action: any; success: boolean }> {
+async function delegateToBackend(command: string, confirmation?: string): Promise<{ response: string; action: any; success: boolean }> {
   try {
     const backendUrl = process.env.BACKEND_URL || "http://localhost:8002"
     const response = await fetch(`${backendUrl}/api/process-command`, {
@@ -26,6 +26,7 @@ async function delegateToBackend(command: string): Promise<{ response: string; a
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         command,
+        confirmation,
         use_gemini: false,
         context: { source: "frontend" },
       }),
@@ -37,11 +38,11 @@ async function delegateToBackend(command: string): Promise<{ response: string; a
     }
 
     const result = await response.json()
-    console.log("[v0] Backend response:", result)
+
 
     return {
       response: result.response || "Command processed by backend",
-      action: result.data ? { type: "system_command", data: result.data } : null,
+      action: result.action_taken === "confirm_power" ? { type: "confirm_power", ticket: result.data.ticket } : result.data ? { type: "system_command", data: result.data } : null,
       success: result.success || false,
     }
   } catch (error) {
@@ -97,7 +98,7 @@ export async function POST(request: NextRequest) {
 
       if (backendAvailable) {
         console.log("[v0] Delegating to Python backend")
-        const backendResult = await delegateToBackend(command)
+        const backendResult = await delegateToBackend(command, typeof body.confirmation === "string" ? body.confirmation : undefined)
         return NextResponse.json({
           response: backendResult.response,
           action: backendResult.action,
