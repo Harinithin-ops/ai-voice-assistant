@@ -34,3 +34,7 @@ ai_features.db*
 **/__pycache__/
 
 !.env.example
+
+# Local design skill and generated studies
+/.agents/skills/design-taste-frontend/
+/.taste-skill/

@@ -1,287 +1,131 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
-import { Mic, Brain, Globe, Zap, Shield, Users, ArrowRight, Play, Star } from "lucide-react"
-import { useAuth } from "@/components/auth/auth-context"
-import { UserProfileDropdown } from "@/components/user-profile-dropdown"
+import { useEffect, useRef, useState } from "react"
+import { ArrowUpRight, ArrowUp, Play, Square, FileText, BookOpen, Mic, Monitor, Menu, X, Plus, Headphones } from "lucide-react"
+import { useAuth } from "./auth/auth-context"
+import { UserProfileDropdown } from "./user-profile-dropdown"
+import { Brand, VoiceArt, Bars } from "./voice-brand"
 
-interface LandingPageProps {
-  onGetStarted: () => void
-  onShowLogin?: () => void
-}
+const examples = [
+  ["Why is the sky blue?", "Air molecules scatter blue light more than red light, so blue reaches your eyes from all directions."],
+  ["What is an echo?", "An echo is sound that reflects off a surface and reaches you after the original sound."],
+  ["How do bees communicate?", "Honeybees use a waggle dance to show other bees the direction and distance to food."],
+]
 
-export function LandingPage({ onGetStarted, onShowLogin }: LandingPageProps) {
-  const steps = [
-    ["Give a command", "Press the microphone and say “Why is the sky blue?”. You can also type the command and press Enter."],
-    ["Check the response", "The assistant shows the command and its reply in the conversation. Use Play to hear the latest reply."],
-    ["Review saved commands", "Open your profile and choose Privacy. You can review or clear saved commands and turn off history for this browser."]
-  ]
-  const [step, setStep] = useState(0)
-  const [isVisible, setIsVisible] = useState(false)
-  const { user } = useAuth()
+function Sample() {
+  const [index, select] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const current = useRef<SpeechSynthesisUtterance | null>(null)
+  const [question, answer] = examples[index]
 
-  useEffect(() => {
-    setIsVisible(true)
+  useEffect(() => () => {
+    if (current.current) {
+      current.current = null
+      window.speechSynthesis.cancel()
+    }
   }, [])
 
-  const features = [
-    {
-      icon: <Mic className="h-8 w-8" />,
-      title: "Advanced Voice Recognition",
-      description: "Choose a recognition language and control the assistant with your voice.",
-    },
-    {
-      icon: <Brain className="h-8 w-8" />,
-      title: "AI-Powered Intelligence",
-      description: "Contextual understanding and learning capabilities that adapt to your communication style.",
-    },
-    {
-      icon: <Globe className="h-8 w-8" />,
-      title: "Web Integration",
-      description: "Seamlessly browse, search, and interact with websites through natural voice commands.",
-    },
-    {
-      icon: <Zap className="h-8 w-8" />,
-      title: "Lightning Fast",
-      description: "Real-time processing with sub-second response times for instant voice interactions.",
-    },
-    {
-      icon: <Shield className="h-8 w-8" />,
-      title: "Privacy First",
-      description: "Online AI sends questions and Whisper recordings to Groq. Desktop controls are available in the local version only.",
-    },
-    {
-      icon: <Users className="h-8 w-8" />,
-      title: "Accessibility Focused",
-      description: "Designed for everyone, including specialized features for visually impaired users.",
-    },
-  ]
+  function stop() {
+    if (current.current) {
+      current.current = null
+      window.speechSynthesis.cancel()
+    }
+    setPlaying(false)
+  }
 
-  const testimonials = [
-    {
-      name: "Sarah Chen",
-      role: "Product Manager",
-      content:
-        "This AI assistant has revolutionized how I manage my daily tasks. The voice recognition is incredibly accurate.",
-      rating: 5,
-    },
-    {
-      name: "Michael Rodriguez",
-      role: "Developer",
-      content:
-        "The web integration features are game-changing. I can browse and research without touching my keyboard.",
-      rating: 5,
-    },
-    {
-      name: "Emily Johnson",
-      role: "Content Creator",
-      content:
-        "As someone with visual impairments, the accessibility features have made technology truly inclusive for me.",
-      rating: 5,
-    },
-  ]
+  function play() {
+    if (playing) return stop()
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return setFailed(true)
+    const speech = new window.SpeechSynthesisUtterance(answer)
+    current.current = speech
+    speech.lang = "en-US"
+    speech.onend = speech.onerror = (event: SpeechSynthesisEvent) => {
+      if (current.current !== speech) return
+      current.current = null
+      setPlaying(false)
+      setFailed(event.type === "error")
+    }
+    setFailed(false)
+    setPlaying(true)
+    window.speechSynthesis.speak(speech)
+  }
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-950 via-slate-900 to-gray-950">
-      {/* Header */}
-      <header className="fixed top-0 w-full z-50 glass-effect border-b border-white/10">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <div className="w-8 h-8 bg-gradient-to-r from-green-500 to-emerald-500 rounded-lg flex items-center justify-center animate-glow">
-              <Mic className="h-5 w-5 text-white" />
-            </div>
-            <span className="text-xl font-bold text-white">VoiceAI Pro</span>
+  return <div className="showpiece" data-playing={playing}>
+    <VoiceArt />
+    <section aria-label="Sample answers" className="sample">
+      <div className="sample-top">
+        <button type="button" className="sample-play" onClick={play} aria-label={playing ? "Stop sample" : "Play sample answer"}>
+          {playing ? <Square size={16} fill="currentColor"/> : <Play size={17} fill="currentColor"/>}
+        </button>
+        <div><small>{playing ? "Playing sample" : "Voice sample"}</small><strong>{question}</strong></div>
+        <Bars />
+      </div>
+      <div className="sample-foot">
+        <details><summary>Read answer</summary><p>{answer}</p></details>
+        <div className="dots">{examples.map(([q], i) => <button key={q} aria-label={q} aria-pressed={i === index} onClick={() => {stop(); select(i); setFailed(false)}}><i /></button>)}</div>
+      </div>
+      {failed && <p role="alert">Audio unavailable. Select Read answer for the transcript.</p>}
+    </section>
+  </div>
+}
+
+const help = [
+  ["How do I ask a question?", "Sign in, choose a speech mode and allow microphone access. Speak a question or type it and press Enter. With Whisper, stop the recording and review the text before submitting."],
+  ["Can I use it offline?", "The Windows version runs Vosk, faster-whisper and Ollama locally after setup. Signing in and looking up Wikipedia sources still need internet access."],
+  ["What happens to my audio?", "Online Whisper sends recordings to Groq when you stop recording. Browser speech may use your browser provider. Local faster-whisper and Vosk process recordings on your PC."],
+  ["Where is my history saved?", "Saved commands and preferences stay in this browser. Open your profile and choose Privacy to review or clear history. Online questions go to Wikipedia and selected excerpts and questions go to Groq."],
+]
+
+interface LandingPageProps { onGetStarted: () => void; onShowLogin?: () => void }
+
+export function LandingPage({onGetStarted, onShowLogin}: LandingPageProps) {
+  const {user} = useAuth()
+  const [open, setOpen] = useState(false)
+  const links = <><a href="#features">Features</a><a href="#guide">How it works</a><a href="#privacy" onClick={() => document.getElementById("privacy")?.setAttribute("open", "")}>Privacy</a></>
+  return <div id="top" className="public-page">
+    <header className="site-nav frame" onKeyDown={e => {if (e.key === "Escape") setOpen(false)}}>
+      <a href="#top"><Brand /></a>
+      <nav aria-label="Main" data-open={open} onClick={() => setOpen(false)}>{links}</nav>
+      <div className={user ? "nav-actions signed-in" : "nav-actions"}>
+        {user ? <UserProfileDropdown/> : <button className="nav-login" onClick={onShowLogin}>Sign in</button>}
+        <button className="ink-button" onClick={onGetStarted}>{user ? "Open assistant" : "Get started"} <ArrowUpRight size={17}/></button>
+        <button className="nav-toggle" aria-label="Navigation menu" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X/> : <Menu/>}</button>
+      </div>
+    </header>
+    <main className="frame">
+      <section className="intro">
+        <div className="intro-copy">
+          <h1>Your voice,<br/><span>in command.</span></h1>
+          <p>Ask a question, hear the answer and check the sources. Speak naturally or type when it’s quiet.</p>
+          <div className="intro-actions">
+            <button className="ts-button ink-button" onClick={onGetStarted}><Mic size={20}/> {user ? "Open assistant" : "Try VoiceAI Pro"}</button>
+            <a href="#guide">How it works <ArrowUpRight size={17}/></a>
           </div>
-          <nav className="hidden md:flex items-center space-x-8">
-            <a href="#features" className="text-gray-300 hover:text-white transition-colors">
-              Features
-            </a>
-            <a href="#testimonials" className="text-gray-300 hover:text-white transition-colors">
-              Testimonials
-            </a>
-            <a href="#pricing" className="text-gray-300 hover:text-white transition-colors">
-              Pricing
-            </a>
-            {user ? (
-              <UserProfileDropdown />
-            ) : onShowLogin && (
-              <Button
-                variant="outline"
-                onClick={onShowLogin}
-                className="text-gray-300 hover:text-white border-gray-600 hover:bg-gray-800"
-              >
-                Sign In
-              </Button>
-            )}
-          </nav>
         </div>
-      </header>
-
-      {/* Hero Section */}
-      <section className="pt-24 pb-16 px-4">
-        <div className="container mx-auto text-center">
-          <div className={`transition-all duration-1000 ${isVisible ? "animate-fade-in" : "opacity-0"}`}>
-            <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold mb-6 bg-gradient-to-r from-white via-green-200 to-emerald-300 bg-clip-text text-transparent">
-              The Future of
-              <span className="block bg-gradient-to-r from-green-400 to-emerald-500 bg-clip-text text-transparent">
-                Voice Interaction
-              </span>
-            </h1>
-            <p className="text-xl md:text-2xl text-gray-300 mb-8 max-w-3xl mx-auto leading-relaxed">
-              Experience the next generation of AI-powered voice assistance with advanced speech recognition,
-              intelligent web integration, and accessibility-first design.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-12">
-              <Button
-                size="lg"
-                className="text-lg px-8 py-6 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white transition-all duration-300 hover:scale-105 shadow-lg hover:shadow-green-500/25 animate-glow"
-                onClick={onGetStarted}
-              >
-                Get Started <ArrowRight className="ml-2 h-5 w-5" />
-              </Button>
-              <Dialog onOpenChange={() => setStep(0)}>
-                <DialogTrigger asChild>
-              <Button
-                variant="outline"
-                size="lg"
-                className="text-lg px-8 py-6 transition-all duration-300 hover:scale-105 border-gray-600 text-gray-300 hover:bg-gray-800 hover:text-white bg-transparent"
-              >
-                <Play className="mr-2 h-5 w-5" /> View Demo
-              </Button>
-                </DialogTrigger>
-                <DialogContent className="bg-gray-950 border-gray-700 text-white">
-                  <DialogHeader>
-                    <DialogTitle>{steps[step][0]}</DialogTitle>
-                    <DialogDescription className="text-gray-300">{steps[step][1]}</DialogDescription>
-                  </DialogHeader>
-                  <div className="flex items-center justify-between">
-                    <Button variant="outline" disabled={!step} onClick={() => setStep(step - 1)}>Back</Button>
-                    <span>{step + 1} / {steps.length}</span>
-                    {step < steps.length - 1
-                      ? <Button onClick={() => setStep(step + 1)}>Next</Button>
-                      : <Button onClick={onGetStarted}>Get Started</Button>}
-                  </div>
-                </DialogContent>
-              </Dialog>
-            </div>
-          </div>
-
-          {/* Floating Animation Element */}
-          <div className="relative mx-auto w-64 h-64 mb-16">
-            <div className="absolute inset-0 bg-gradient-to-r from-green-500/20 to-emerald-500/20 rounded-full animate-float blur-xl"></div>
-            <div className="relative glass-effect rounded-full w-full h-full flex items-center justify-center shadow-2xl border border-green-500/20">
-              <Mic className="h-24 w-24 text-green-400 animate-pulse" />
-            </div>
-          </div>
+        <Sample />
+      </section>
+      <section id="features" className="features">
+        <h2>What you can do</h2>
+        <div className="bento">
+          <section className="tile research"><BookOpen/><h3>Follow the sources</h3><p>Get a short answer, then open the Wikipedia excerpts behind it.</p>
+            <div className="sheets" aria-hidden><div/><div/><div><BookOpen size={22}/>Wikipedia<i/><i/><i/></div></div>
+          </section>
+          <section className="tile listen"><Headphones/><h3>Listen back</h3><p>Choose a voice and adjust the reading speed.</p><Bars/></section>
+          <section className="tile documents"><FileText/><h3>Find the questions</h3><p>Pull questions from selectable text in a PDF, even across line breaks.</p></section>
+          <section className="tile desktop"><Monitor/><h3>Control your PC</h3><p>In the local Windows version, open apps, change the volume and set reminders. Power commands need your confirmation.</p>
+            <div className="keycaps" aria-hidden><kbd>Ctrl</kbd><kbd><Mic size={24}/></kbd></div>
+          </section>
         </div>
       </section>
-
-      {/* Features Section */}
-      <section id="features" className="py-16 px-4 bg-gradient-to-r from-gray-900/50 to-slate-900/50">
-        <div className="container mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold mb-4 text-white">Powerful Features</h2>
-            <p className="text-xl text-gray-300 max-w-2xl mx-auto">
-              Discover the advanced capabilities that make VoiceAI Pro the ultimate voice assistant
-            </p>
-          </div>
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {features.map((feature, index) => (
-              <Card
-                key={index}
-                className="group hover:shadow-lg hover:shadow-green-500/10 transition-all duration-300 hover:-translate-y-2 glass-effect border-gray-700/50 hover:border-green-500/50"
-              >
-                <CardContent className="p-6">
-                  <div className="text-green-400 mb-4 group-hover:scale-110 transition-transform duration-300">
-                    {feature.icon}
-                  </div>
-                  <h3 className="text-xl font-semibold mb-2 text-white">{feature.title}</h3>
-                  <p className="text-gray-300">{feature.description}</p>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
+      <section id="guide" className="guide">
+        <h2>How it works</h2>
+        <div>{help.map(([title, text], i) => <details key={title} id={i===2 ? "privacy" : undefined} open={i===0}>
+          <summary>{title}<Plus size={21}/></summary><p>{text}</p>
+        </details>)}</div>
       </section>
-
-      {/* Testimonials Section */}
-      <section id="testimonials" className="py-16 px-4">
-        <div className="container mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold mb-4 text-white">What Users Say</h2>
-            <p className="text-xl text-gray-300 max-w-2xl mx-auto">
-              Join thousands of satisfied users who have transformed their productivity
-            </p>
-          </div>
-          <div className="grid md:grid-cols-3 gap-8">
-            {testimonials.map((testimonial, index) => (
-              <Card key={index} className="glass-effect border-gray-700/50">
-                <CardContent className="p-6">
-                  <div className="flex mb-4">
-                    {[...Array(testimonial.rating)].map((_, i) => (
-                      <Star key={i} className="h-5 w-5 text-yellow-400 fill-current" />
-                    ))}
-                  </div>
-                  <p className="text-gray-300 mb-4 italic">"{testimonial.content}"</p>
-                  <div>
-                    <p className="font-semibold text-white">{testimonial.name}</p>
-                    <p className="text-sm text-gray-400">{testimonial.role}</p>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* CTA Section */}
-      <section className="py-16 px-4 bg-gradient-to-r from-green-900/20 to-emerald-900/20">
-        <div className="container mx-auto text-center">
-          <h2 className="text-3xl md:text-4xl font-bold mb-4 text-white">Ready to Get Started?</h2>
-          <p className="text-xl text-gray-300 mb-8 max-w-2xl mx-auto">
-            Join the voice revolution and experience the future of human-computer interaction
-          </p>
-          <Button
-            size="lg"
-            className="text-lg px-8 py-6 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white transition-all duration-300 hover:scale-105 shadow-lg hover:shadow-green-500/25 animate-glow"
-            onClick={onGetStarted}
-          >
-            Start Your Journey <ArrowRight className="ml-2 h-5 w-5" />
-          </Button>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="py-12 px-4 bg-gray-950 border-t border-gray-800">
-        <div className="container mx-auto">
-          <div className="grid md:grid-cols-4 gap-8">
-            <div>
-              <div className="flex items-center space-x-2 mb-4">
-                <div className="w-8 h-8 bg-gradient-to-r from-green-500 to-emerald-500 rounded-lg flex items-center justify-center">
-                  <Mic className="h-5 w-5 text-white" />
-                </div>
-                <span className="text-xl font-bold text-white">VoiceAI Pro</span>
-              </div>
-              <p className="text-gray-400">The next generation of voice-powered AI assistance.</p>
-            </div>
-            <nav className="flex flex-col gap-2 text-gray-300">
-              <a href="#features">Features</a>
-              <a href="#testimonials">Testimonials</a>
-              <button className="text-left" onClick={onGetStarted}>Get Started</button>
-            </nav>
-            <div id="pricing" className="md:col-span-2 scroll-mt-24">
-              <h4 className="font-semibold mb-2">Pricing</h4>
-              <p className="text-gray-400">Local storage and document tools are free. Optional Google services may have usage limits or charges.</p>
-            </div>
-          </div>
-          <div className="border-t border-gray-800 mt-8 pt-8 text-center text-gray-500">
-            <p>&copy; 2024 VoiceAI Pro. All rights reserved.</p>
-          </div>
-        </div>
-      </footer>
-    </div>
-  )
+      <section className="start-panel"><h2>What’s on your mind?</h2><button onClick={onGetStarted} className="ink-button">Open assistant <ArrowUpRight size={19}/></button></section>
+    </main>
+    <footer className="site-footer frame"><a href="#top"><Brand/></a><nav aria-label="Footer">{links}</nav><a href="#top">Back to top <ArrowUp size={16}/></a></footer>
+  </div>
 }

@@ -5,8 +5,8 @@ import { aiHeaders, useAIMode } from "@/components/ai-mode"
 import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Brain, FileText, Home, Mic, MicOff, Settings, Sparkles, Square, Play, Check, X, Phone, Video, Camera, Image as ImageIcon } from "lucide-react"
-import { VoiceVisualizer } from "@/components/voice-visualizer"
+import { Brain, FileText, Home, Mic, MicOff, Settings, Square, Play, Check, X, Phone, Video, Camera, Image as ImageIcon } from "lucide-react"
+import { Brand, VoiceArt } from "./voice-brand"
 import { CommandHistory } from "@/components/command-history"
 import { LocalCommandMic } from "./local-command-mic"
 import { SpeechRecognitionManager } from "@/components/speech-recognition-manager"
@@ -345,11 +345,9 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
     }
   }, [isSpeaking])
 
-  // Removed the setInterval that was causing React state updates every 100ms.
-  // The audio visualizer is now fully self-contained using requestAnimationFrame and Canvas.
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-950 via-slate-900 to-gray-950">
+    <div className="studio min-h-screen">
       {isScreenOff && (
         <div 
           className="fixed inset-0 bg-black z-[99999] flex items-center justify-center cursor-pointer"
@@ -369,8 +367,8 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
         onConfirmationNeeded={handleConfirmationNeeded}
       />
 
-      <div className="sticky top-0 z-50 glass-effect border-b border-white/10">
-        <div className="container mx-auto px-6 py-4">
+      <div className="studio-nav sticky top-0 z-40">
+        <div className="frame py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
               <Button
@@ -382,10 +380,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
               >
                 <Home className="w-5 h-5" />
               </Button>
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-6 h-6 text-green-400" />
-                <h1 className="text-xl font-bold text-white">VoiceAI</h1>
-              </div>
+              <Brand />
             </div>
             <div className="flex items-center gap-2">
               <UserProfileDropdown />
@@ -394,22 +389,14 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
         </div>
       </div>
 
-      <div className="container mx-auto px-4 sm:px-6 py-6 sm:py-8 max-w-6xl pb-24 md:pb-8">
-        <div className="text-center mb-8 sm:mb-12">
-          <h2 className="text-3xl sm:text-4xl font-bold text-white mb-3 sm:mb-4 bg-gradient-to-r from-green-400 to-emerald-500 bg-clip-text text-transparent">
-            AI Voice Assistant
-          </h2>
-          <p className="text-lg text-gray-300 max-w-2xl mx-auto">
-            Experience the future of voice interaction. Speak naturally and let our advanced AI understand and respond
-            to your commands.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap justify-center gap-2 sm:gap-4 mb-8 sm:mb-12">
+      <div className="frame pb-28">
+        <div className="studio-heading">
+          <h1>Voice assistant</h1>
+          <div className="studio-tools" aria-label="Assistant tools" role="group">
           <Button
             variant="outline"
             onClick={() => setShowAIFeatures(!showAIFeatures)}
-            className="flex items-center gap-2 glass-effect border-blue-500/30 text-blue-300 hover:bg-blue-500/10 hover:border-blue-400/50 hover:shadow-lg hover:shadow-blue-500/20 transition-all duration-300"
+            className="flex items-center gap-2"
           >
             <Brain className="w-4 h-4" />
             AI Features
@@ -417,7 +404,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
           <Button
             variant="outline"
             onClick={() => setShowAccessibility(!showAccessibility)}
-            className="flex items-center gap-2 glass-effect border-green-500/30 text-green-300 hover:bg-green-500/10 hover:border-green-400/50 hover:shadow-lg hover:shadow-green-500/20 transition-all duration-300"
+            className="flex items-center gap-2"
             aria-label="Open accessibility features for visually impaired users"
           >
             <FileText className="w-4 h-4" />
@@ -426,19 +413,20 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
           <Button
             variant="outline"
             onClick={() => setShowTTSSettings(!showTTSSettings)}
-            className="flex items-center gap-2 glass-effect border-purple-500/30 text-purple-300 hover:bg-purple-500/10 hover:border-purple-400/50 hover:shadow-lg hover:shadow-purple-500/20 transition-all duration-300"
+            className="flex items-center gap-2"
           >
             <Settings className="w-4 h-4" />
             Voice Settings
           </Button>
         </div>
 
-        <div className="grid lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2">
+        </div>
+        <div className="studio-grid">
+          <div className="record-tile">
             <Card className="glass-effect border-gray-700/50 shadow-xl hover:shadow-green-500/10 transition-all duration-300">
               <CardContent className="p-8">
                 <div className="text-center space-y-8">
-                  <VoiceVisualizer isActive={isListening} />
+                  <div className="signal" data-active={isListening || isSpeaking}><VoiceArt /></div>
 
 
                   <div className="space-y-6">
@@ -522,7 +510,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
                       <p className="text-xl font-semibold text-white">
                         {isListening
                           ? micReady ? "I'm listening..." : "Starting microphone..."
-                          : "Ready to assist you"}
+                          : "Ready when you are"}
                       </p>
                       <p className="text-gray-300">
                         {isSpeaking
@@ -530,8 +518,8 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
                           : isListening
                             ? micReady ? "Speak your command now" : "Waiting for microphone access"
                             : commands.length > 0 && commands[0].response
-                              ? "Click play to hear the last response or microphone for new command"
-                              : "Click the microphone to start"}
+                              ? "Play the last reply or ask another question."
+                              : "Select the microphone or type a question."}
                       </p>
                       
                       {!isListening && !useWhisperAPI && wakeWordEnabled && !isSpeaking && (
@@ -596,9 +584,10 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
             </Card>
           </div>
 
-          <div className="lg:col-span-1">
+          <div className="reply-tile">
             <Card className="glass-effect border-gray-700/50 shadow-xl h-fit">
               <CardContent className="p-6">
+                <h2 className="text-2xl mb-5 font-medium">Conversation</h2>
                 <form className="mb-4 flex gap-2" onSubmit={event => {
                   event.preventDefault()
                   if (!typed.trim() || isListening) return
@@ -606,7 +595,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
                   setTyped("")
                   setSpeechError("")
                 }}>
-                  <input className="min-w-0 flex-1 rounded-md border border-gray-600 bg-gray-900 px-3 text-white" maxLength={questionMode ? 489 : 500} id="assistant-command" aria-label="Command" placeholder="Ask a question or type a command" value={typed} onChange={e => setTyped(e.target.value)} />
+                  <input className="min-w-0 flex-1 rounded-md border border-gray-600 bg-gray-900 px-3 text-white" maxLength={questionMode ? 489 : 500} id="assistant-command" aria-label="Command" placeholder="Type a question or command" value={typed} onChange={e => setTyped(e.target.value)} />
                   <Button disabled={!typed.trim() || isListening} type="submit">{questionMode ? "Search" : "Send"}</Button>
                 </form>
                 {power && (
@@ -632,7 +621,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
       </div>
 
       {/* Mobile Bottom Navigation Bar */}
-      <div className="fixed bottom-0 left-0 right-0 bg-gray-950/90 backdrop-blur-lg border-t border-gray-800/50 md:hidden z-50 px-2 py-3 flex justify-between items-center shadow-2xl shadow-green-500/10">
+      <div className="mobile-tools fixed bottom-0 left-0 right-0 bg-gray-950/90 backdrop-blur-lg border-t border-gray-800/50 md:hidden z-50 px-2 py-3 flex justify-between items-center shadow-2xl shadow-green-500/10">
         <Button
           variant="ghost"
           className="flex flex-col items-center gap-1 text-gray-400 hover:text-green-400 hover:bg-green-500/10 h-auto py-2 flex-1"

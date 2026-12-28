@@ -123,8 +123,8 @@ export default function AIFeaturesPanel({ isVisible, onToggle, selectedImage }: 
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onToggle} />
 
       {/* Modal content */}
-      <div className="relative w-full max-w-4xl max-h-[90vh] mx-4 overflow-hidden">
-        <Card className="bg-white dark:bg-gray-900 border-green-200 dark:border-green-800 shadow-2xl">
+      <div className="relative w-full max-w-4xl max-h-[90vh] mx-4 overflow-y-auto rounded-3xl">
+        <Card className="bg-card border-border shadow-2xl">
           <CardHeader className="pb-3 border-b border-gray-200 dark:border-gray-700">
             <div className="flex items-center justify-between">
               <CardTitle className="flex items-center gap-2 text-xl">

@@ -162,3 +162,43 @@ test("microphone previews interim speech, confirms uncertain words and cancels p
   instances[2].onerror({error: "not-allowed"})
   assert.match(errors[0], /access denied/)
 })
+
+test("landing sample uses the selected transcript, stops on change and has a text fallback", async t => {
+  const { LandingPage } = require("../components/landing-page.tsx")
+  const root = createRoot(document.getElementById("root"))
+  t.after(() => {
+    root.unmount()
+    delete window.speechSynthesis
+    delete window.SpeechSynthesisUtterance
+  })
+  let spoken, stopped = 0, starts = 0
+  window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text } }
+  window.speechSynthesis = { speak(item) { spoken = item.text }, cancel() { stopped++ } }
+  const label = text => document.querySelector('[aria-label="' + text + '"]')
+  root.render(React.createElement(LandingPage, {onGetStarted: () => starts++}))
+  await until(() => label("Play sample answer"))
+  label("Play sample answer").click()
+  await until(() => label("Stop sample"))
+  assert.match(spoken, /scatter blue light/)
+  label("What is an echo?").click()
+  await until(() => label("Play sample answer"))
+  assert.equal(stopped, 1)
+  assert.match(document.querySelector(".sample details").textContent, /reflects off/)
+  document.querySelector(".ts-button").click()
+  assert.equal(starts, 1)
+})
+
+test("account creation and sign-in switch fields without submitting", async t => {
+  const { LoginForm } = require("../components/auth/login-form.tsx")
+  const root = createRoot(document.getElementById("root"))
+  t.after(() => root.unmount())
+  root.render(React.createElement(LoginForm))
+  await until(() => document.querySelector(".switch-account button"))
+  document.querySelector(".switch-account button").click()
+  await until(() => document.querySelector("#repeat"))
+  document.querySelector('[aria-label="Show password"]').click()
+  await until(() => document.querySelector("#password").type === "text")
+  document.querySelector(".switch-account button").click()
+  await until(() => !document.querySelector("#repeat"))
+  assert.equal(document.querySelector("#password").type, "password")
+})

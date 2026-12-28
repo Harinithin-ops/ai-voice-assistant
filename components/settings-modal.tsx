@@ -76,7 +76,7 @@ function SettingsEditor({ user, defaultTab, onClose }: {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        onClick={() => !saving && onClose()}
+        aria-label="Close settings" onClick={() => !saving && onClose()}
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
       />
 
@@ -88,11 +88,11 @@ function SettingsEditor({ user, defaultTab, onClose }: {
         transition={{ type: "spring", damping: 25, stiffness: 300 }}
         className="relative w-full max-w-4xl h-[85vh] max-h-[800px] z-10 p-4"
       >
-        <Card className="w-full h-full overflow-hidden border-gray-700/50 shadow-2xl bg-gray-950/90 backdrop-blur-xl flex flex-col rounded-2xl">
+        <Card className="w-full h-full overflow-hidden border-gray-700/50 shadow-2xl bg-card backdrop-blur-xl flex flex-col rounded-2xl">
           {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b border-gray-800 bg-gray-900/50">
+          <div className="flex items-center justify-between p-6 border-b border-border bg-black/10">
             <div>
-              <h2 className="text-2xl font-bold text-white bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">Account Settings</h2>
+              <h2 className="text-2xl font-semibold tracking-tight text-white">Account Settings</h2>
               <p className="text-gray-400 text-sm mt-1">Preferences stay in this browser. Email and analytics choices are stored only.</p>
             </div>
             <Button variant="ghost" size="icon" onClick={() => !saving && onClose()} className="rounded-full hover:bg-gray-800 text-gray-400 hover:text-white">
@@ -108,32 +108,32 @@ function SettingsEditor({ user, defaultTab, onClose }: {
               className="flex flex-col md:flex-row w-full h-full"
             >
               {/* Sidebar */}
-              <div className="md:w-64 border-r border-gray-800 bg-gray-900/30 p-4 overflow-y-auto">
+              <div className="md:w-64 border-r border-border bg-gray-900/30 p-4 overflow-y-auto">
                 <TabsList className="flex md:flex-col flex-row w-full h-auto bg-transparent p-0 gap-2 overflow-x-auto md:overflow-visible pb-2 md:pb-0">
                   <TabsTrigger 
                     value="profile" 
-                    className="w-full justify-start gap-3 p-3 data-[state=active]:bg-indigo-500/20 data-[state=active]:text-indigo-300 data-[state=active]:border-indigo-500/50 border border-transparent rounded-xl transition-all"
+                    className="w-full justify-start gap-3 p-3 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground border border-transparent rounded-xl transition-all"
                   >
                     <User className="w-4 h-4" />
                     Profile Settings
                   </TabsTrigger>
                   <TabsTrigger 
                     value="email" 
-                    className="w-full justify-start gap-3 p-3 data-[state=active]:bg-blue-500/20 data-[state=active]:text-blue-300 data-[state=active]:border-blue-500/50 border border-transparent rounded-xl transition-all"
+                    className="w-full justify-start gap-3 p-3 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground border border-transparent rounded-xl transition-all"
                   >
                     <Mail className="w-4 h-4" />
                     Email Preferences
                   </TabsTrigger>
                   <TabsTrigger 
                     value="privacy" 
-                    className="w-full justify-start gap-3 p-3 data-[state=active]:bg-emerald-500/20 data-[state=active]:text-emerald-300 data-[state=active]:border-emerald-500/50 border border-transparent rounded-xl transition-all"
+                    className="w-full justify-start gap-3 p-3 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground border border-transparent rounded-xl transition-all"
                   >
                     <Shield className="w-4 h-4" />
                     Privacy & Security
                   </TabsTrigger>
                   <TabsTrigger 
                     value="app" 
-                    className="w-full justify-start gap-3 p-3 data-[state=active]:bg-purple-500/20 data-[state=active]:text-purple-300 data-[state=active]:border-purple-500/50 border border-transparent rounded-xl transition-all"
+                    className="w-full justify-start gap-3 p-3 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground border border-transparent rounded-xl transition-all"
                   >
                     <SettingsIcon className="w-4 h-4" />
                     App Settings
@@ -166,7 +166,7 @@ function SettingsEditor({ user, defaultTab, onClose }: {
                         </div>
                         <div className="grid gap-2">
                           <Label htmlFor="email" className="text-gray-300">Email Address</Label>
-                          <Input id="email" defaultValue={user?.email || ''} disabled className="bg-gray-900/50 border-gray-800 text-gray-400 opacity-70" />
+                          <Input id="email" defaultValue={user?.email || ''} disabled className="bg-black/10 border-border text-gray-400 opacity-70" />
                           <p className="text-xs text-gray-500">Your email address is managed by your authentication provider.</p>
                         </div>
                         <div className="grid gap-2">
@@ -186,28 +186,28 @@ function SettingsEditor({ user, defaultTab, onClose }: {
                       <p className="text-gray-400 text-sm mb-6">Manage what types of emails you receive from VoiceAI.</p>
                       
                       <div className="space-y-6">
-                        <div className="flex items-center justify-between p-4 rounded-xl border border-gray-800 bg-gray-800/20 hover:bg-gray-800/40 transition-colors">
+                        <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-gray-800/20 hover:bg-gray-800/40 transition-colors">
                           <div className="space-y-0.5">
                             <Label className="text-base text-white">Product Updates</Label>
                             <p className="text-sm text-gray-400">Receive emails about new features and updates.</p>
                           </div>
-                          <Switch disabled={!ready} checked={prefs.updates} onCheckedChange={value => setPrefs({...prefs, updates: value})} className="data-[state=checked]:bg-blue-500" />
+                          <Switch disabled={!ready} checked={prefs.updates} onCheckedChange={value => setPrefs({...prefs, updates: value})} className="data-[state=checked]:bg-teal-600" />
                         </div>
                         
-                        <div className="flex items-center justify-between p-4 rounded-xl border border-gray-800 bg-gray-800/20 hover:bg-gray-800/40 transition-colors">
+                        <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-gray-800/20 hover:bg-gray-800/40 transition-colors">
                           <div className="space-y-0.5">
                             <Label className="text-base text-white">Security Alerts</Label>
                             <p className="text-sm text-gray-400">Important notifications about your account security.</p>
                           </div>
-                          <Switch defaultChecked disabled className="data-[state=checked]:bg-blue-500 opacity-50" />
+                          <Switch defaultChecked disabled className="data-[state=checked]:bg-teal-600 opacity-50" />
                         </div>
 
-                        <div className="flex items-center justify-between p-4 rounded-xl border border-gray-800 bg-gray-800/20 hover:bg-gray-800/40 transition-colors">
+                        <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-gray-800/20 hover:bg-gray-800/40 transition-colors">
                           <div className="space-y-0.5">
                             <Label className="text-base text-white">Marketing & Offers</Label>
                             <p className="text-sm text-gray-400">Occasional promotional emails and exclusive offers.</p>
                           </div>
-                          <Switch disabled={!ready} checked={prefs.marketing} onCheckedChange={value => setPrefs({...prefs, marketing: value})} className="data-[state=checked]:bg-blue-500" />
+                          <Switch disabled={!ready} checked={prefs.marketing} onCheckedChange={value => setPrefs({...prefs, marketing: value})} className="data-[state=checked]:bg-teal-600" />
                         </div>
                       </div>
                     </div>
@@ -235,7 +235,7 @@ function SettingsEditor({ user, defaultTab, onClose }: {
                           <h4 className="text-sm font-medium text-gray-300 uppercase tracking-wider">Data Privacy</h4>
                           <HistoryPanel />
                           
-                          <div className="flex items-center justify-between p-4 rounded-xl border border-gray-800 bg-gray-800/20 hover:bg-gray-800/40 transition-colors">
+                          <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-gray-800/20 hover:bg-gray-800/40 transition-colors">
                             <div className="space-y-0.5 flex-1 pr-4">
                               <Label className="text-base text-white">Analytics Sharing</Label>
                               <p className="text-sm text-gray-400">Help us improve by sharing anonymous usage data.</p>
@@ -243,7 +243,7 @@ function SettingsEditor({ user, defaultTab, onClose }: {
                             <Switch disabled={!ready} checked={prefs.analytics} onCheckedChange={value => setPrefs({...prefs, analytics: value})} className="data-[state=checked]:bg-emerald-500" />
                           </div>
 
-                          <div className="flex items-center justify-between p-4 rounded-xl border border-gray-800 bg-gray-800/20 hover:bg-gray-800/40 transition-colors">
+                          <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-gray-800/20 hover:bg-gray-800/40 transition-colors">
                             <div className="space-y-0.5 flex-1 pr-4">
                               <Label className="text-base text-white">Save command history</Label>
                               <p className="text-sm text-gray-400">Store future commands in this browser. Turning this off keeps existing entries.</p>
@@ -285,7 +285,7 @@ function SettingsEditor({ user, defaultTab, onClose }: {
           </div>
 
           {/* Footer Actions */}
-          <div className="p-4 border-t border-gray-800 bg-gray-900/80 flex justify-end gap-3 rounded-b-2xl">
+          <div className="p-4 border-t border-border bg-gray-900/80 flex justify-end gap-3 rounded-b-2xl">
             <span role="status" className="mr-auto text-sm text-white">{message}</span>
             <Button variant="ghost" onClick={() => !saving && onClose()} className="text-gray-400 hover:text-white hover:bg-gray-800">
               Cancel
@@ -293,7 +293,7 @@ function SettingsEditor({ user, defaultTab, onClose }: {
             <Button 
               onClick={handleSave} 
               disabled={saving || !ready}
-              className="bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white min-w-[120px] shadow-lg shadow-indigo-500/25"
+              className="bg-primary text-primary-foreground min-w-[120px]"
             >
               {saving ? (
                 <div className="flex items-center gap-2">

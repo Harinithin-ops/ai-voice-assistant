@@ -81,17 +81,17 @@ export function UserProfileDropdown() {
       <Button
         variant="ghost"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center space-x-3 p-2 h-auto hover:bg-gray-100 rounded-xl transition-colors"
+        aria-label="Account menu" aria-expanded={isOpen} className="account-toggle flex items-center gap-2 p-1 h-auto hover:bg-teal-500/10 rounded-xl"
       >
-        <Avatar className="h-10 w-10 ring-2 ring-indigo-100">
+        <Avatar className="h-10 w-10 ring-2 ring-teal-200/30">
           <AvatarImage src={user.photoURL || ''} alt={user.displayName || 'User'} />
-          <AvatarFallback className="bg-gradient-to-br from-indigo-500 to-cyan-500 text-white font-semibold">
+          <AvatarFallback className="bg-teal-800 text-white font-semibold">
             {user.displayName ? getInitials(user.displayName) : user.email?.[0].toUpperCase()}
           </AvatarFallback>
         </Avatar>
         
         <div className="hidden md:flex flex-col items-start">
-          <span className="text-sm font-medium text-gray-900">
+          <span className="text-sm font-medium text-inherit truncate max-w-32">
             {user.displayName || 'User'}
           </span>
           <span className="text-xs text-gray-500 truncate max-w-32">
@@ -114,18 +114,16 @@ export function UserProfileDropdown() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
-            className="absolute right-0 mt-2 w-80 z-50"
+            className="absolute right-0 mt-2 w-80 max-w-[83vw] z-50"
           >
-            <Card className="border border-white/20 shadow-xl shadow-black/20 bg-white/10 backdrop-blur-xl" style={{
-              background: 'linear-gradient(135deg, rgba(102, 126, 234, 0.9) 0%, rgba(118, 75, 162, 0.9) 100%)'
-            }}>
+            <Card className="overflow-hidden rounded-2xl border-border bg-card text-white py-0 shadow-xl">
               <CardContent className="p-0">
                 {/* User Info Header */}
                 <div className="p-6 bg-white/10 backdrop-blur-sm border-b border-white/20">
                   <div className="flex items-center space-x-4">
                     <Avatar className="h-16 w-16 ring-4 ring-white/30 shadow-lg">
                       <AvatarImage src={user.photoURL || ''} alt={user.displayName || 'User'} />
-                      <AvatarFallback className="bg-gradient-to-br from-cyan-400 to-blue-500 text-white font-bold text-lg">
+                      <AvatarFallback className="bg-teal-800 text-white font-bold text-lg">
                         {user.displayName ? getInitials(user.displayName) : user.email?.[0].toUpperCase()}
                       </AvatarFallback>
                     </Avatar>

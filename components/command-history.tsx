@@ -32,7 +32,7 @@ export function CommandHistory({ commands }: CommandHistoryProps) {
       <Card className="h-96">
         <CardContent className="p-8 text-center flex flex-col items-center justify-center h-full">
           <MessageSquare className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-          <p className="text-muted-foreground font-serif">Your voice commands will appear here</p>
+          <p className="text-muted-foreground max-w-56">Your questions and replies will appear here.</p>
         </CardContent>
       </Card>
     )
@@ -74,7 +74,7 @@ export function CommandHistory({ commands }: CommandHistoryProps) {
   return (
     <Card className="h-96 flex flex-col">
       <CardHeader className="flex-shrink-0 pb-3">
-        <CardTitle className="font-sans text-lg">Command History</CardTitle>
+        <CardTitle className="font-sans text-lg">Recent exchanges</CardTitle>
       </CardHeader>
       <CardContent className="flex-1 overflow-hidden p-0">
         <div className="h-full overflow-y-auto px-6 pb-6 space-y-3">

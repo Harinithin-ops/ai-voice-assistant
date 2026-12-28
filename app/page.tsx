@@ -10,6 +10,7 @@ export default function Home() {
   const [currentView, setCurrentView] = useState<"landing" | "login" | "voice">("landing")
 
   const handleGetStarted = () => {
+    window.scrollTo({top:0,behavior:"instant"})
     setCurrentView("login")
   }
 
@@ -21,9 +22,7 @@ export default function Home() {
     setCurrentView("landing")
   }
 
-  const handleShowLogin = () => {
-    setCurrentView("login")
-  }
+  const handleShowLogin = handleGetStarted
 
   return (
     <AuthProvider>

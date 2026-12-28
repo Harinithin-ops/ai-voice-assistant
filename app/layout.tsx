@@ -5,18 +5,19 @@ import type React from "react"
 import type { Metadata, Viewport } from "next"
 import "@fontsource-variable/geist"
 import "@fontsource-variable/manrope"
+import "./font.css"
 import "./globals.css"
+import "./voice.css"
 import SWRegister from "@/components/pwa/sw-register"
 
 export const viewport: Viewport = {
-  themeColor: "#0ea5e9",
+  themeColor: "#102725",
 }
 
 export const metadata: Metadata = {
-  title: "VoiceAI Pro - The Future of Voice Interaction",
+  title: "VoiceAI Pro | Your voice assistant",
   description:
-    "Experience the next generation of AI-powered voice assistance with advanced speech recognition, intelligent web integration, and accessibility-first design.",
-  generator: "v0.app",
+    "Ask questions by voice or text, hear answers and explore their sources.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
@@ -24,8 +25,8 @@ export const metadata: Metadata = {
     title: "VoiceAI Pro",
   },
   icons: {
-    icon: "/placeholder-logo.png",
-    apple: "/placeholder-logo.png",
+    icon: "/voice-icon.svg",
+    apple: "/voice-192.png",
   },
 }
 
