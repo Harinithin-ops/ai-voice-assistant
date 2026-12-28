@@ -662,7 +662,7 @@ class VoiceAssistant:
                     # SC_MONITORPOWER = 0xF170, 2 = power off
                     ctypes.windll.user32.SendMessageW(0xFFFF, 0x0112, 0xF170, 2)
                 elif os_name == 'Darwin':
-                    subprocess.run(['pmset', 'displaysleepnow'])
+                    subprocess.run(['pmset', 'displaysleepnow'], check=True)
                 elif os_name == 'Linux':
                     subprocess.run(['xset', 'dpms', 'force', 'off'])
                 return {'success': True, 'message': 'Screen turned off'}
@@ -677,27 +677,33 @@ class VoiceAssistant:
         """Control laptop system power (sleep, shutdown, etc.)"""
         try:
             os_name = platform.system()
+            if power_action == "lock" and os_name == "Windows":
+                import ctypes
+                if not ctypes.windll.user32.LockWorkStation():
+                    raise OSError("Windows refused the lock request")
+                return {"success": True, "message": "Workstation locked"}
             if power_action == 'sleep':
                 if os_name == 'Windows':
                     import ctypes
                     # PowrProf.dll SetSuspendState(Hibernate, ForceCritical, DisableWakeEvent)
-                    ctypes.windll.PowrProf.SetSuspendState(0, 1, 0)
+                    if not ctypes.windll.PowrProf.SetSuspendState(0, 0, 0):
+                        raise OSError("Windows refused the sleep request")
                 elif os_name == 'Darwin':
-                    subprocess.run(['pmset', 'sleepnow'])
+                    subprocess.run(['pmset', 'sleepnow'], check=True)
                 elif os_name == 'Linux':
-                    subprocess.run(['systemctl', 'suspend'])
+                    subprocess.run(['systemctl', 'suspend'], check=True)
                 return {'success': True, 'message': 'System put to sleep'}
             elif power_action == 'shutdown':
                 if os_name == 'Windows':
-                    subprocess.run(['shutdown', '/s', '/t', '0'])
+                    subprocess.run(['shutdown', '/s', '/t', '0'], check=True)
                 elif os_name == 'Darwin' or os_name == 'Linux':
-                    subprocess.run(['shutdown', '-h', 'now'])
+                    subprocess.run(['shutdown', '-h', 'now'], check=True)
                 return {'success': True, 'message': 'System shutting down'}
             elif power_action == 'restart':
                 if os_name == 'Windows':
-                    subprocess.run(['shutdown', '/r', '/t', '0'])
+                    subprocess.run(['shutdown', '/r', '/t', '0'], check=True)
                 elif os_name == 'Darwin' or os_name == 'Linux':
-                    subprocess.run(['shutdown', '-r', 'now'])
+                    subprocess.run(['shutdown', '-r', 'now'], check=True)
                 return {'success': True, 'message': 'System restarting'}
             return {'success': False, 'message': f'Unsupported power action: {power_action}'}
         except Exception as e:

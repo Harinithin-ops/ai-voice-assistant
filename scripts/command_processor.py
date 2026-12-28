@@ -46,7 +46,7 @@ class NaturalLanguageProcessor:
                 (r"(?:turn\s+)?brightness\s+(up|down)", "brightness_control"),
                 (r"(?:set\s+)?brightness\s+(?:to\s+)?(\d+)(?:%|percent)?", "set_brightness"),
                 (r"turn\s+(off|on)(?:\s+(?:the\s+)?screen)?$", "screen_power"),
-                (r"(?:lock|sleep|shutdown|restart|turn\s+off)\s+(?:the\s+)?(?:computer|system|pc|laptop)", "system_power"),
+                (r"^(lock|sleep|shutdown|shut down|restart|turn off)(?: (?:the |my )?(?:computer|system|pc|laptop))?$", "system_power"),
             ],
             CommandCategory.TIMER_REMINDER: [
                 (r"(?:set\s+(?:a\s+)?)?timer\s+(?:for\s+)?(\d+)\s*(minute|min|second|sec|hour)s?", "set_timer"),
@@ -377,9 +377,9 @@ class AdvancedCommandProcessor:
                 'data': {'direction': direction}
             }
         elif intent.action == "system_power":
-            power_action = intent.entities.get('param_1', ['sleep'])[0]
-            if power_action.replace(" ", "") == "turnoff":
-                power_action = "sleep"
+            power_action = intent.entities.get('param_1', [''])[0]
+            if power_action in ("turn off", "shut down"):
+                power_action = "shutdown"
             return {
                 'success': True,
                 'response': f"Initiating system {power_action}",

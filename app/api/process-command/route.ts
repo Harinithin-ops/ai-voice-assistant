@@ -62,7 +62,7 @@ function isSystemCommand(command: string): boolean {
   // The backend is responsible for deciding whether to open a local application or a URL
   if (lowerCommand.startsWith("open ") || /^(?:mute|unmute)\b/.test(lowerCommand)) return true
 
-  const systemOps = ["screenshot", "volume", "brightness", "timer", "reminder", "turn off", "turn on", "sleep", "shutdown", "restart"]
+  const systemOps = ["screenshot", "volume", "brightness", "timer", "reminder", "turn off", "turn on", "sleep", "shutdown", "shut down", "restart", "lock"]
   if (systemOps.some((op) => lowerCommand.includes(op))) return true
 
   return false

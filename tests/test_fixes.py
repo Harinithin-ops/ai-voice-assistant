@@ -28,3 +28,13 @@ class Fixes(unittest.IsolatedAsyncioTestCase):
         with patch("main.time.monotonic", return_value=10**12):
             await self.bot.process_command(command, confirmation=pending.data["ticket"])
         self.assertEqual(self.power.await_count, 1)
+
+    async def test_power_mapping(self):
+        for action in ("sleep", "shutdown", "restart", "lock"):
+            self.power.reset_mock()
+            command = action + " computer"
+            pending = await self.bot.process_command(command)
+            self.assertEqual(pending.data["action"], action)
+            self.power.assert_not_called()
+            await self.bot.process_command(command, confirmation=pending.data["ticket"])
+            self.power.assert_awaited_once_with(action)
