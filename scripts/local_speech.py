@@ -11,7 +11,7 @@ router = APIRouter()
 MODEL = Path(os.getenv("VOSK_MODEL_PATH") or Path(__file__).resolve().parents[1] /
              ".venv/voice-models/vosk-model-small-en-us-0.15")
 COMMANDS = {f"{action} computer": f"{action} computer" for action in ("sleep", "shutdown", "shut down", "restart", "lock")}
-for target in ("calculator", "notepad"):
+for target in ("calculator", "notepad", "calculator and notepad"):
     for verb in ("open", "launch", "start"):
         for article in ("", "the "):
             COMMANDS[f"{verb} {article}{target}"] = "open " + target

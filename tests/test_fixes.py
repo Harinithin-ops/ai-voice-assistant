@@ -78,3 +78,12 @@ class Fixes(unittest.IsolatedAsyncioTestCase):
                 sleep.assert_awaited_once_with(2)
                 alert.assert_called_once_with(expected)
                 self.assertFalse(processor.active_timers)
+
+    async def test_multiple_targets(self):
+        with patch("main.subprocess.Popen") as launch, patch("main.webbrowser.open_new_tab") as browser:
+            self.assertTrue((await self.bot.process_command("open calculator and notepad")).success)
+            self.assertEqual([c.args[0] for c in launch.call_args_list], [["calc.exe"], ["notepad.exe"]])
+            for text in ["open calc and cmd", "open powershell", "open calc.exe & dir"]:
+                self.assertFalse((await self.bot.process_command(text)).success)
+            self.assertEqual(launch.call_count, 2)
+            browser.assert_not_called()

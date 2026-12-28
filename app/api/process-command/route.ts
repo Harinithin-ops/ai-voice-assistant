@@ -114,10 +114,7 @@ export async function POST(request: NextRequest) {
         })
       } else {
         console.log("[v0] Backend unavailable, using fallback")
-        if (lowerCommand.includes("open calculator") || lowerCommand.includes("open calc")) {
-          response = "Opening calculator..."
-          action = { type: "open_url", url: "https://www.google.com/search?q=calculator" }
-        } else if (lowerCommand.startsWith("open ")) {
+        if (lowerCommand.startsWith("open ")) {
           const target = command.replace(/^[Oo]pen\s+/, "").trim()
           const cleanedTarget = target.toLowerCase().replace(/\s+/g, "")
           
@@ -139,19 +136,10 @@ export async function POST(request: NextRequest) {
             'gmail': 'https://mail.google.com',
           }
 
-          if (appMap[cleanedTarget]) {
-            response = `Opening ${target}...`
+          if (Object.hasOwn(appMap, cleanedTarget)) {
+            response = "Opening " + target
             action = { type: "open_url", url: appMap[cleanedTarget] }
-          } else {
-            const looksLikeUrl = /^(https?:\/\/)/i.test(target) || /\.[a-z]{2,}(\/?|\s|$)/i.test(target)
-            if (looksLikeUrl) {
-              const url = /^(https?:\/\/)/i.test(target) ? target : `https://${target}`
-              response = `Opening ${url}...`
-              action = { type: "open_url", url }
-            } else {
-              response = "I could not find that app. Start the desktop backend or enter a website address."
-            }
-          }
+          } else response = "Start the desktop service to open registered applications."
         } else if (lowerCommand.includes("screenshot")) {
           response = "Python backend unavailable. Screenshot functionality requires the backend service to be running."
         } else if (lowerCommand.includes("volume")) {

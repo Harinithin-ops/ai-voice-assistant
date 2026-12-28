@@ -1,3 +1,4 @@
+import re
 from fastapi import FastAPI, HTTPException
 from pathlib import Path
 from starlette.responses import JSONResponse
@@ -89,6 +90,9 @@ class VoiceAssistant:
         """Main command processing logic with advanced NLP and AI features"""
         try:
             user_id = context.get('user_id', 'default_user') if context else 'default_user'
+            opening = re.fullmatch(r"(?:open|start|launch|run|visit|go to|navigate to)\s+(.+)", command.strip().lower().rstrip(".!?"))
+            if opening:
+                return await self._open_targets(opening[1])
             contextual_info = await self.ai_features.get_contextual_response(user_id, command)
             
             enhanced_context = {**(context or {}), **contextual_info}
@@ -236,378 +240,46 @@ class VoiceAssistant:
             print(f"Failed to load app registry: {e}")
         return {}
     
-    async def _open_application_by_name(self, app_name: str) -> Dict[str, Any]:
-        """Open application with smart name matching"""
-        app_commands = {
-            'Windows': {
-                'calculator': 'calc.exe',
-                'calc': 'calc.exe',
-                'notepad': 'notepad.exe',
-                'cmd': 'cmd.exe',
-                'command prompt': 'cmd.exe',
-                'powershell': 'powershell.exe',
-                'explorer': 'explorer.exe',
-                'file explorer': 'explorer.exe',
-                'chrome': 'chrome.exe',
-                'google chrome': 'chrome.exe',
-                'firefox': 'firefox.exe',
-                'edge': 'msedge.exe',
-                'microsoft edge': 'msedge.exe',
-                # Popular apps
-                'vscode': 'Code.exe',
-                'code': 'Code.exe',
-                'visual studio code': 'Code.exe',
-                'spotify': 'Spotify.exe',
-                'discord': 'Discord.exe',
-                'slack': 'slack.exe',
-                'teams': 'Teams.exe',
-                'zoom': 'Zoom.exe',
-                'telegram': 'Telegram.exe',
-                'whatsapp': 'WhatsApp.exe',
-                'vlc': 'vlc.exe',
-                'postman': 'Postman.exe',
-                # Microsoft Office
-                'word': 'WINWORD.EXE',
-                'excel': 'EXCEL.EXE',
-                'powerpoint': 'POWERPNT.EXE',
-                'outlook': 'OUTLOOK.EXE'
-            },
-            'Darwin': {  # macOS
-                'calculator': 'Calculator',
-                'calc': 'Calculator',
-                'textedit': 'TextEdit',
-                'text edit': 'TextEdit',
-                'terminal': 'Terminal',
-                'finder': 'Finder',
-                'safari': 'Safari',
-                'chrome': 'Google Chrome',
-                'google chrome': 'Google Chrome',
-                'firefox': 'Firefox'
-            },
-            'Linux': {
-                'calculator': 'gnome-calculator',
-                'calc': 'gnome-calculator',
-                'gedit': 'gedit',
-                'text editor': 'gedit',
-                'terminal': 'gnome-terminal',
-                'nautilus': 'nautilus',
-                'file manager': 'nautilus',
-                'firefox': 'firefox',
-                'chrome': 'google-chrome',
-                'google chrome': 'google-chrome'
-            }
-        }
-        # Protocol/URI handlers for Windows (and some cross-platform)
-        protocol_map = {
-            'whatsapp': 'whatsapp://',
-            'telegram': 'tg://',
-            'discord': 'discord://',
-            'slack': 'slack://',
-            'zoom': 'zoommtg://',
-            'spotify': 'spotify://',
-            'outlook': 'outlook://',
-            'word': 'ms-word:',
-            'excel': 'ms-excel:',
-            'powerpoint': 'ms-powerpoint:',
-            'settings': 'ms-settings:',
-            'photos': 'ms-photos:',
-            'vscode': 'vscode://',
-            'code': 'vscode://',
-            'notion': 'notion://',
-            'mail': 'mailto:',
-        }
-        
+    async def _open_targets(self, phrase):
+        targets = [re.sub(r"^(?:open )?(?:the )?", "", part.strip())
+                   for part in re.split(r"\s+and\s+|,", phrase)]
+        entries = [self.app_registry.get(name, {}) for name in targets]
+        if any(entry.get("type") not in {"app", "website"} for entry in entries):
+            return CommandResponse(success=False, response="Use a registered application or site name.")
+        failures = []
+        for name, entry in zip(targets, entries):
+            if entry["type"] == "app":
+                result = await self._open_application_by_name(name)
+            else:
+                result = await self._open_url(entry["url"])
+            if not result.get("success"):
+                failures.append(name)
+        return CommandResponse(success=not failures, action_taken="open_targets",
+                               response=("Could not open " + ", ".join(failures) if failures
+                                         else "Opening " + ", ".join(targets)))
+
+    async def _open_application_by_name(self, app_name):
+        entry = self.app_registry.get(app_name, {})
+        exe = entry.get("windows")
+        if not exe or entry.get("type") != "app" or platform.system() != "Windows":
+            return {"success": False}
         try:
-            os_name = platform.system()
-            commands = app_commands.get(os_name, {})
-
-            # Registry-based resolution (apps and websites)
-            alias_key = app_name.lower().strip()
-            if os_name == "Windows" and alias_key in {"calculator", "calc", "notepad"}:
-                import psutil
-                calculator = alias_key != "notepad"
-                exe = "calc.exe" if calculator else "notepad.exe"
-                expected = {"calculatorapp.exe", "calculator.exe"} if calculator else {"notepad.exe"}
-                process = subprocess.Popen([os.path.join(os.environ["SystemRoot"], "System32", exe)])
-                for _ in range(40):
-                    await asyncio.sleep(0.1)
-                    if process.poll() not in (0, None):
-                        break
-                    if any((p.info["name"] or "").lower() in expected for p in psutil.process_iter(["name"])):
-                        return {"success": True, "message": f"Opened {alias_key}"}
-                return {"success": False, "message": f"Could not verify {alias_key}. Run the desktop service in your Windows session."}
-            reg = self.app_registry.get(alias_key)
-            if reg:
-                reg_type = reg.get('type')
-                if reg_type == 'website':
-                    url = reg.get('url') or alias_key
-                    open_result = await self._open_url(url)
-                    return {
-                        'success': open_result.get('success', False),
-                        'message': f"Opened {alias_key} ({url})",
-                        'command': url,
-                        'open_result': open_result,
-                    }
-                elif reg_type == 'app':
-                    # Try explicit OS command or path
-                    if os_name == 'Windows' and reg.get('windows'):
-                        try:
-                            subprocess.Popen(reg['windows'], shell=True)
-                            return {'success': True, 'message': f"Opened {alias_key}", 'command': reg['windows']}
-                        except Exception:
-                            pass
-                    # Try protocol if provided
-                    proto = reg.get('protocol')
-                    if proto:
-                        open_result = await self._open_url(proto)
-                        if open_result.get('success'):
-                            return {
-                                'success': True,
-                                'message': f"Opened {alias_key} via protocol",
-                                'command': proto,
-                                'open_result': open_result
-                            }
-            
-            # Direct path support (e.g., C:\Program Files\App\App.exe or shortcuts)
-            try:
-                if os_name == 'Windows':
-                    if app_name.endswith(('.exe', '.lnk')) or (':' in app_name and ('\\' in app_name or '/' in app_name)):
-                        # Normalize to Windows style
-                        path = app_name.replace('/', '\\')
-                        if os.path.exists(path):
-                            try:
-                                os.startfile(path)  # type: ignore[attr-defined]
-                            except Exception:
-                                subprocess.Popen(['cmd', '/c', 'start', '', path], shell=True)
-                            return {
-                                'success': True,
-                                'message': f"Opened {path}",
-                                'command': path,
-                                'method': 'direct_path'
-                            }
-            except Exception:
-                pass
-
-            key = app_name.lower()
-            command = commands.get(key)
-            
-            if not command:
-                for app_key, app_command in commands.items():
-                    if app_name.lower() in app_key or app_key in app_name.lower():
-                        command = app_command
-                        break
-            
-            if not command:
-                return {
-                    'success': False,
-                    'message': f"Application '{app_name}' not found for {os_name}",
-                    'available_apps': list(commands.keys())
-                }
-            
-            if os_name == 'Windows':
-                exe = command
-                # Try common install paths if not directly launchable from PATH
-                pf = os.environ.get('ProgramFiles', r'C:\\Program Files')
-                pfx86 = os.environ.get('ProgramFiles(x86)', r'C:\\Program Files (x86)')
-                localapp = os.environ.get('LOCALAPPDATA', os.path.expanduser(r'~\\AppData\\Local'))
-                common_paths = {
-                    'chrome.exe': [
-                        os.path.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-                        os.path.join(pfx86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-                        os.path.join(localapp, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-                    ],
-                    'msedge.exe': [
-                        os.path.join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-                        os.path.join(pfx86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-                    ],
-                    'firefox.exe': [
-                        os.path.join(pf, 'Mozilla Firefox', 'firefox.exe'),
-                        os.path.join(pfx86, 'Mozilla Firefox', 'firefox.exe'),
-                    ],
-                    'Code.exe': [
-                        os.path.join(pf, 'Microsoft VS Code', 'Code.exe'),
-                        os.path.join(localapp, 'Programs', 'Microsoft VS Code', 'Code.exe'),
-                    ],
-                    'Spotify.exe': [
-                        os.path.join(localapp, 'Microsoft', 'WindowsApps', 'Spotify.exe'),
-                        os.path.join(pf, 'Spotify', 'Spotify.exe'),
-                    ],
-                    'Discord.exe': [
-                        os.path.join(localapp, 'Discord', 'Update.exe'),
-                        os.path.join(localapp, 'Discord', 'Discord.exe'),
-                    ],
-                    'slack.exe': [
-                        os.path.join(localapp, 'slack', 'slack.exe'),
-                    ],
-                    'Teams.exe': [
-                        os.path.join(localapp, 'Microsoft', 'Teams', 'current', 'Teams.exe'),
-                    ],
-                    'Zoom.exe': [
-                        os.path.join(pf, 'Zoom', 'bin', 'Zoom.exe'),
-                        os.path.join(pfx86, 'Zoom', 'bin', 'Zoom.exe'),
-                    ],
-                    'Telegram.exe': [
-                        os.path.join(pf, 'Telegram Desktop', 'Telegram.exe'),
-                        os.path.join(pfx86, 'Telegram Desktop', 'Telegram.exe'),
-                    ],
-                    'WhatsApp.exe': [
-                        os.path.join(localapp, 'WhatsApp', 'WhatsApp.exe'),
-                    ],
-                    'vlc.exe': [
-                        os.path.join(pf, 'VideoLAN', 'VLC', 'vlc.exe'),
-                        os.path.join(pfx86, 'VideoLAN', 'VLC', 'vlc.exe'),
-                    ],
-                    'Postman.exe': [
-                        os.path.join(localapp, 'Postman', 'Postman.exe'),
-                    ],
-                    'WINWORD.EXE': [
-                        os.path.join(pf, 'Microsoft Office', 'root', 'Office16', 'WINWORD.EXE'),
-                        os.path.join(pfx86, 'Microsoft Office', 'root', 'Office16', 'WINWORD.EXE'),
-                    ],
-                    'EXCEL.EXE': [
-                        os.path.join(pf, 'Microsoft Office', 'root', 'Office16', 'EXCEL.EXE'),
-                        os.path.join(pfx86, 'Microsoft Office', 'root', 'Office16', 'EXCEL.EXE'),
-                    ],
-                    'POWERPNT.EXE': [
-                        os.path.join(pf, 'Microsoft Office', 'root', 'Office16', 'POWERPNT.EXE'),
-                        os.path.join(pfx86, 'Microsoft Office', 'root', 'Office16', 'POWERPNT.EXE'),
-                    ],
-                    'OUTLOOK.EXE': [
-                        os.path.join(pf, 'Microsoft Office', 'root', 'Office16', 'OUTLOOK.EXE'),
-                        os.path.join(pfx86, 'Microsoft Office', 'root', 'Office16', 'OUTLOOK.EXE'),
-                    ],
-                }
-
-                launched = False
-                # 1) Try direct name via PATH
+            subprocess.Popen([exe], shell=False)
+            return {"success": True}
+        except OSError:
+            if entry.get("protocol"):
                 try:
-                    subprocess.Popen(exe, shell=True)
-                    launched = True
-                except Exception:
-                    launched = False
-                # 2) Try cmd start
-                if not launched:
-                    try:
-                        subprocess.Popen(['cmd', '/c', 'start', '', exe], shell=True)
-                        launched = True
-                    except Exception:
-                        launched = False
-                # 3) Try known install paths
-                if not launched:
-                    for candidate in common_paths.get(exe, []):
-                        if os.path.exists(candidate):
-                            try:
-                                os.startfile(candidate)  # type: ignore[attr-defined]
-                                launched = True
-                                exe = candidate
-                                break
-                            except Exception:
-                                try:
-                                    subprocess.Popen(['cmd', '/c', 'start', '', candidate], shell=True)
-                                    launched = True
-                                    exe = candidate
-                                    break
-                                except Exception:
-                                    continue
-                if not launched:
-                    return {
-                        'success': False,
-                        'message': f"Failed to launch {app_name} ({exe}). It may not be installed or accessible.",
-                        'attempted': exe
-                    }
-            elif os_name == 'Darwin':
-                subprocess.Popen(['open', '-a', command])
-            else:  # Linux
-                subprocess.Popen([command])
-            
-            return {
-                'success': True,
-                'message': f"Opened {app_name}",
-                'command': command
-            }
-        
-        except Exception as e:
-            # Try protocol-based fallback if available
-            proto = protocol_map.get(app_name.lower())
-            if proto:
-                open_result = await self._open_url(proto)
-                if open_result.get('success'):
-                    return {
-                        'success': True,
-                        'message': f"Opened {app_name} via protocol",
-                        'command': proto,
-                        'open_result': open_result
-                    }
-                else:
-                    return {
-                        'success': False,
-                        'message': f"Failed to open {app_name}: {str(e)}",
-                        'protocol_attempted': proto,
-                        'open_result': open_result
-                    }
-            return {
-                'success': False,
-                'message': f"Failed to open {app_name}: {str(e)}"
-            }
-    
-    async def _open_url(self, url: str) -> Dict[str, Any]:
-        """Robustly open a URL or protocol across OSes."""
-        try:
-            if not url:
-                return {'success': False, 'message': 'No URL provided'}
+                    os.startfile(entry["protocol"])
+                    return {"success": True}
+                except OSError:
+                    pass
+            return {"success": False}
 
-            # Ensure scheme for plain domains (http/https). Allow custom protocols as-is.
-            lowered = url.lower().strip()
-            if not (lowered.startswith(('http://', 'https://')) or ':' in lowered):
-                url = f"https://{url}"
+    async def _open_url(self, url):
+        if url not in {item.get("url") for item in self.app_registry.values()} and not url.startswith("https://www.google.com/search?q="):
+            return {"success": False}
+        return {"success": webbrowser.open_new_tab(url)}
 
-            os_name = platform.system()
-            result: Dict[str, Any] = {'target': url}
-
-            if os_name == 'Windows':
-                try:
-                    # This handles http(s) and registered URL protocols
-                    os.startfile(url)  # type: ignore[attr-defined]
-                    result.update({'success': True, 'method': 'os.startfile'})
-                    return result
-                except Exception as e1:
-                    try:
-                        # Fallback using cmd start (handles spaces)
-                        subprocess.Popen(['cmd', '/c', 'start', '', url], shell=True)
-                        result.update({'success': True, 'method': 'cmd start'})
-                        return result
-                    except Exception as e2:
-                        result["error_detail"] = f"startfile: {e1}; cmd start: {e2}"
-
-            elif os_name == 'Darwin':
-                try:
-                    subprocess.Popen(['open', url])
-                    return {'success': True, 'method': 'open', 'target': url}
-                except Exception as e1:
-                    return {'success': False, 'message': f'macOS open failed: {e1}', 'target': url}
-
-            else:  # Linux and others
-                try:
-                    subprocess.Popen(['xdg-open', url])
-                    return {'success': True, 'method': 'xdg-open', 'target': url}
-                except Exception as e1:
-                    # Fallthrough to webbrowser below
-                    result["error_detail"] = f"xdg-open failed: {e1}"
-
-            # Generic fallback via Python's webbrowser
-            try:
-                opened = webbrowser.open_new_tab(url)
-                return {'success': bool(opened), 'method': 'webbrowser', 'target': url}
-            except Exception as e3:
-                return {'success': False, 'message': f'webbrowser failed: {e3}', 'target': url}
-        except Exception as e:
-            # Outer safety net
-            try:
-                target = url  # may not exist if earlier failure changed scope
-            except Exception:
-                target = None
-            return {'success': False, 'message': f'open_url failed: {e}', 'target': target}
-    
     async def _control_volume(self, direction: str, level: Optional[int] = None) -> Dict[str, Any]:
         """Control system volume"""
         try:
