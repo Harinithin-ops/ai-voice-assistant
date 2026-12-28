@@ -88,8 +88,15 @@ export async function POST(request: NextRequest) {
     if (/^(?:(?:what(?: is|\x27s)?|tell me|show me) )?(?:the )?(?:latest )?(?:weather|news)\b/.test(lowerCommand)) {
       return NextResponse.json({ success: false, response: "Live weather and news are unsupported." })
     }
+    const clock = /^(?:search for )?(?:what(?:['\u2019]s| is)|tell me|show me)?\s*(?:the )?(?:current |today's )?(time|date)(?: is it| today| now)?[?!.]*$/.exec(lowerCommand)
+    if (clock) {
+      const now = new Date()
+      const value = clock[1] === "time" ? now.toLocaleTimeString("en-US") : now.toLocaleDateString("en-US", { dateStyle: "long" })
+      return NextResponse.json({ response: "The " + clock[1] + " is " + value, success: true, source: "local" })
+    }
     const arithmetic = /^(?:calculate|compute)\s|^what is\s+[-(\d.]/.test(lowerCommand)
-    if (!arithmetic && !/^(what|show).*\b(timers|reminders)\b/.test(lowerCommand) && isQuestion(command)) {
+    const power = /^(?:sleep|shutdown|shut down|restart|lock)(?: (?:the |my )?(?:computer|system|pc|laptop))?[.!?]*$/.test(lowerCommand)
+    if (!power && !arithmetic && !/^(what|show).*\b(timers|reminders)\b/.test(lowerCommand) && isQuestion(command)) {
       const result = await searchWeb(command)
       if (!result.ok) return result
       const data = await result.json()

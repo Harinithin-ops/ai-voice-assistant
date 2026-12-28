@@ -109,6 +109,7 @@ class NaturalLanguageProcessor:
         # Normalize trailing punctuation so commands like "Open Chrome." still match
         import re as _re
         command_clean = _re.sub(r"[\s]*[.!?]+$", "", command_lower)
+        command_clean = re.sub(r"^what's ", "what is ", command_clean)
         best_match = None
         best_confidence = 0.0
         

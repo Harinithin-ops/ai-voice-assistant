@@ -45,6 +45,11 @@ try {
   const result = await post("extract-pdf-questions", pdf, 200)
   assert.deepEqual(result.questions, ["What is blue?"])
   await post("process-command", "{}", 400)
+  for (const command of ["What's the time?", "What is the date?", "search for what is the time"]) {
+    const clock = await post("process-command", JSON.stringify({ command }), 200)
+    assert.equal(clock.source, "local")
+    assert.match(clock.response, /\d/)
+  }
   const hello = await post("process-command", JSON.stringify({ command: "hello" }), 200)
   assert.match(hello.response, /Hello/)
   const timer = await post("process-command", JSON.stringify({ command: "set timer for 5 minutes" }), 200)
