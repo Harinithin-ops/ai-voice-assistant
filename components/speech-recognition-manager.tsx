@@ -1,5 +1,7 @@
 "use client"
 
+import { aiHeaders, useAIMode } from "@/components/ai-mode"
+
 import { useEffect, useRef } from "react"
 
 declare global {
@@ -20,6 +22,7 @@ interface SpeechRecognitionManagerProps {
 }
 
 export function SpeechRecognitionManager(props: SpeechRecognitionManagerProps) {
+  const { online } = useAIMode()
   const { isListening, useWhisper } = props
   const handlers = useRef(props)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
@@ -104,7 +107,7 @@ export function SpeechRecognitionManager(props: SpeechRecognitionManagerProps) {
         try { recognition.abort() } catch { /* Already stopped */ }
       }
     }
-  }, [isListening, useWhisper])
+  }, [isListening, useWhisper, online])
 
   useEffect(() => () => {
     const recorder = mediaRecorderRef.current
@@ -142,7 +145,7 @@ export function SpeechRecognitionManager(props: SpeechRecognitionManagerProps) {
           const form = new FormData()
           form.append("audio", new Blob(chunks, { type: "audio/webm" }), "speech.webm")
           try {
-            const response = await fetch("/api/speech-to-text", { method: "POST", body: form })
+            const response = await fetch("/api/speech-to-text", { method: "POST", headers: await aiHeaders(online), body: form })
             const data = await response.json()
             if (mediaRecorderRef.current !== recorder) return
             if (!response.ok) return handlers.current.onError(data.error || "Transcription failed")
@@ -162,7 +165,7 @@ export function SpeechRecognitionManager(props: SpeechRecognitionManagerProps) {
     }
     record().catch(() => { if (!cancelled) handlers.current.onError("Microphone unavailable") })
     return () => { cancelled = true }
-  }, [isListening, useWhisper])
+  }, [isListening, useWhisper, online])
 
   return null
 }

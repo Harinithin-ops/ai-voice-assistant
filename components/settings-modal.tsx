@@ -219,6 +219,7 @@ function SettingsEditor({ user, defaultTab, onClose }: {
                   <div className="max-w-2xl mx-auto space-y-8 pb-8">
                     <div>
                       <h3 className="text-xl font-semibold text-white mb-6">Privacy & Security</h3>
+                      <p className="mb-4 text-sm text-gray-300">Search sends questions to Wikipedia. Online AI sends questions, excerpts and Whisper audio to Groq. Browser speech may use your browser provider. Local faster-whisper processes recordings on this PC.</p>
                       
                       <div className="space-y-6">
                         <div className="p-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5">

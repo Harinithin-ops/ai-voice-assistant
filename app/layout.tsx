@@ -1,3 +1,6 @@
+import { ModeProvider } from "@/components/ai-mode"
+import { hosted } from "@/lib/hosting"
+export const dynamic = "force-dynamic"
 import type React from "react"
 import type { Metadata, Viewport } from "next"
 import "@fontsource-variable/geist"
@@ -35,7 +38,7 @@ export default function RootLayout({
     <html lang="en" className="antialiased dark" suppressHydrationWarning>
       <body className="font-sans bg-gray-950 text-white">
         <SWRegister />
-        {children}
+        <ModeProvider value={{ hosted: hosted(), online: Boolean(process.env.GROQ_API_KEY) }}>{children}</ModeProvider>
       </body>
     </html>
   )

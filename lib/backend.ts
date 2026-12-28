@@ -1,4 +1,6 @@
+import { hosted } from "./hosting"
 export function backendFetch(path: string, options: RequestInit = {}) {
+  if (hosted()) throw new Error("Local backend disabled")
   const token = process.env.BACKEND_TOKEN
   if (!token) throw new Error("Backend token missing")
   const base = new URL(process.env.BACKEND_URL || "http://127.0.0.1:8002")

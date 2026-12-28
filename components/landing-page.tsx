@@ -15,7 +15,7 @@ interface LandingPageProps {
 
 export function LandingPage({ onGetStarted, onShowLogin }: LandingPageProps) {
   const steps = [
-    ["Give a command", "Press the microphone and say “Open Google”. You can also type the command and press Enter."],
+    ["Give a command", "Press the microphone and say “Why is the sky blue?”. You can also type the command and press Enter."],
     ["Check the response", "The assistant shows the command and its reply in the conversation. Use Play to hear the latest reply."],
     ["Review saved commands", "Open your profile and choose Privacy. You can review or clear saved commands and turn off history for this browser."]
   ]
@@ -51,7 +51,7 @@ export function LandingPage({ onGetStarted, onShowLogin }: LandingPageProps) {
     {
       icon: <Shield className="h-8 w-8" />,
       title: "Privacy First",
-      description: "Manage saved commands in this browser and transcribe recordings locally with faster-whisper.",
+      description: "Online AI sends questions and Whisper recordings to Groq. Desktop controls are available in the local version only.",
     },
     {
       icon: <Users className="h-8 w-8" />,

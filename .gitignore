@@ -32,3 +32,5 @@ __pycache__/
 # Local assistant state
 ai_features.db*
 **/__pycache__/
+
+!.env.example

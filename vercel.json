@@ -1,10 +1,5 @@
 {
-  "version": 2,
   "framework": "nextjs",
-  "buildCommand": "next build",
-  "installCommand": "npm install",
-  "regions": ["sfo1"],
-  "env": {
-    "NEXT_TELEMETRY_DISABLED": "1"
-  }
+  "buildCommand": "npm run build",
+  "installCommand": "npm ci --legacy-peer-deps"
 }

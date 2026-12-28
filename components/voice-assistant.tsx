@@ -1,5 +1,7 @@
 "use client"
 
+import { aiHeaders, useAIMode } from "@/components/ai-mode"
+
 import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -67,7 +69,8 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
   const [showTTSSettings, setShowTTSSettings] = useState(false)
   const [isListening, setIsListening] = useState(false)
   const [commands, setCommands] = useState<Command[]>([])
-  const localAvailable = typeof location !== "undefined" && ["localhost", "127.0.0.1"].includes(location.hostname) && location.port === "3000"
+  const { hosted, online } = useAIMode()
+  const localAvailable = !hosted && typeof location !== "undefined" && ["localhost", "127.0.0.1"].includes(location.hostname) && location.port === "3000"
   const [mode, setMode] = useState(localAvailable ? "local" : "browser")
   const questionMode = mode === "question"
   const local = mode === "local" || questionMode
@@ -114,13 +117,19 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
       const response = await fetch("/api/process-command", {
         method: "POST",
         headers: {
+          ...await aiHeaders(online),
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ command: transcript, confirmation }),
       })
 
       const data = await response.json()
-      if (!response.ok || typeof data.response !== "string") throw new Error(data.error || "Command failed")
+      if (!response.ok && data.error) {
+        data.success = false
+        data.response = data.response || data.error
+        data.action = { type: "search_results", searchResults: data.searchResults }
+      }
+      if (typeof data.response !== "string") throw new Error("Command failed")
       if (data.action?.type === "confirm_power") {
         setIsListening(false)
         setCommands(prev => prev.filter(item => item.id !== commandId))
@@ -545,6 +554,8 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
                           else handleTranscript(transcript, confidence, "local")
                         }}
                       />}
+                      {hosted && <p className="text-sm text-amber-200">Apps, volume and power controls are available in the local version only.</p>}
+                      {online && <p className="text-sm text-gray-300">Questions go to Wikipedia and Groq. Whisper recordings are sent to Groq when you stop recording.</p>}
                       {questionMode && <p className="text-sm text-gray-400">Ask a question in English. Review the transcript and press Search to send the text online.</p>}
                       {mode === "local" && !isListening && <p className="text-sm text-gray-400">One command at a time on this PC. Try “open calculator”, “open notepad”, “volume up” or “volume down”.</p>}
                       {currentTranscript && (
@@ -567,7 +578,7 @@ export default function VoiceAssistant({ onBackToLanding }: VoiceAssistantProps)
                         {localAvailable && <option value="local">Local desktop commands (English)</option>}
                         {localAvailable && <option value="question">Ask a question (English)</option>}
                         <option value="browser">Browser speech</option>
-                        <option value="whisper">Local faster-whisper (transcribe on stop)</option>
+                        {(online || !hosted) && <option value="whisper">{online ? "Groq Whisper (upload on stop)" : "Local faster-whisper (transcribe on stop)"}</option>}
                       </select>
                       <label className="flex items-center gap-3 cursor-pointer glass-effect rounded-full px-4 py-2 hover:bg-white/5 transition-colors border border-gray-700/50">
                         <input

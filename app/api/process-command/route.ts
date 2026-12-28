@@ -1,3 +1,4 @@
+import { hosted } from "@/lib/hosting"
 import { backendFetch } from "@/lib/backend"
 import { searchWeb } from "@/lib/web-search"
 import { type NextRequest, NextResponse } from "next/server"
@@ -69,7 +70,7 @@ function isSystemCommand(command: string): boolean {
 export async function POST(request: NextRequest) {
   try {
     const origin = request.headers.get("origin")
-    if (origin && origin !== "http://" + request.headers.get("host")) {
+    if (origin && origin !== (hosted() ? "https://" : "http://") + request.headers.get("host")) {
       return NextResponse.json({ error: "Invalid origin" }, { status: 403 })
     }
     const body = await request.json().catch(() => null)
@@ -93,10 +94,11 @@ export async function POST(request: NextRequest) {
       const value = clock[1] === "time" ? now.toLocaleTimeString("en-US") : now.toLocaleDateString("en-US", { dateStyle: "long" })
       return NextResponse.json({ response: "The " + clock[1] + " is " + value, success: true, source: "local" })
     }
+    if (hosted() && /^(?:open|start|launch|run|lock|sleep|restart|shutdown|shut down|turn off|turn on|mute|unmute|volume)\b/.test(lowerCommand)) return localOnly()
     const arithmetic = /^(?:calculate|compute)\s|^what is\s+[-(\d.]/.test(lowerCommand)
     const power = /^(?:sleep|shutdown|shut down|restart|lock)(?: (?:the |my )?(?:computer|system|pc|laptop))?[.!?]*$/.test(lowerCommand)
     if (!power && !arithmetic && !/^(what|show).*\b(timers|reminders)\b/.test(lowerCommand) && isQuestion(command)) {
-      const result = await searchWeb(command)
+      const result = await searchWeb(command, request)
       if (!result.ok) return result
       const data = await result.json()
       return NextResponse.json({
@@ -106,7 +108,7 @@ export async function POST(request: NextRequest) {
       })
     }
     if (arithmetic || isSystemCommand(command)) {
-      console.log("[v0] Detected system command:", command)
+      if (hosted()) return localOnly()
       const backendAvailable = await checkBackendAvailability()
 
       if (backendAvailable) {
@@ -187,4 +189,8 @@ export async function POST(request: NextRequest) {
     console.error("Error processing command:", error)
     return NextResponse.json({ error: "Failed to process command" }, { status: 500 })
   }
+}
+
+function localOnly() {
+  return NextResponse.json({ success: false, response: "This command is available in the local version only.", action: null })
 }

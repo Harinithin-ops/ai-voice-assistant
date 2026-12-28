@@ -17,3 +17,15 @@ test("local speech labels and setup stay aligned", async () => {
     assert.ok(instructions.includes(phrase))
   }
 })
+
+test("deployment credentials stay out of the public template and Git", async () => {
+  const { readFileSync } = await import("node:fs")
+  const { parseEnv } = await import("node:util")
+  const template = parseEnv(readFileSync(".env.example", "utf8"))
+  for (const [name, value] of Object.entries(template)) {
+    assert.ok(!value, "Remove the value for " + name + " from .env.example")
+  }
+  for (const file of [".env.local", ".env.hosted.local"]) {
+    assert.equal(execFileSync("git", ["check-ignore", file], { encoding: "utf8" }).trim(), file)
+  }
+})
