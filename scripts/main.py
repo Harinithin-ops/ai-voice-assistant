@@ -1,3 +1,4 @@
+from transcription import transcribe
 import re
 from fastapi import FastAPI, HTTPException
 from pathlib import Path
@@ -28,6 +29,7 @@ load_dotenv()
 app = FastAPI(title="AI Voice Assistant Backend", version="1.0.0")
 
 app.include_router(speech_router)
+app.post("/api/speech-to-text")(transcribe)
 
 class BackendAuth:
     def __init__(self, app):

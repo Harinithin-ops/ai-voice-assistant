@@ -15,3 +15,8 @@ numpy
 pycaw>=20251023; sys_platform == "win32"
 psutil; sys_platform == "win32"
 vosk==0.3.45
+
+faster-whisper
+httpx
+# faster-whisper passes metadata_errors to av.open.
+av==16.1.0

@@ -87,3 +87,17 @@ class Fixes(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse((await self.bot.process_command(text)).success)
             self.assertEqual(launch.call_count, 2)
             browser.assert_not_called()
+
+    def test_transcription(self):
+        import transcription
+        from types import SimpleNamespace
+        from fastapi.testclient import TestClient
+        transcription.model.cache_clear()
+        with patch("faster_whisper.WhisperModel") as model, patch.dict(os.environ, BACKEND_TOKEN="test"):
+            model.return_value.transcribe.return_value = ([SimpleNamespace(text=" open calculator ")], None)
+            with TestClient(main.app) as client:
+                response = client.post("/api/speech-to-text", headers={"Authorization": "Bearer test"},
+                                       files={"audio": ("clip.webm", b"mock", "audio/webm")})
+            self.assertEqual(response.json()["transcript"], "open calculator")
+            model.assert_called_once_with("small", device="cpu", compute_type="int8")
+        transcription.model.cache_clear()

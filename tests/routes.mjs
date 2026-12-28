@@ -24,7 +24,7 @@ try {
     assert.deepEqual(result.searchResults, [])
   }
   await post("speech-to-text", new FormData(), 400)
-  if (!process.env.GEMINI_API_KEY) {
+  {
     const audio = new FormData()
     audio.append("audio", new Blob(["test"], { type: "audio/webm" }), "test.webm")
     await post("speech-to-text", audio, 503)
