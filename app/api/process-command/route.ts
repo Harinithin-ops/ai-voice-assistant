@@ -26,7 +26,6 @@ async function delegateToBackend(command: string, confirmation?: string): Promis
       body: JSON.stringify({
         command,
         confirmation,
-        use_gemini: false,
         context: { source: "frontend" },
       }),
       signal: AbortSignal.timeout(10000),

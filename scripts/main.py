@@ -15,8 +15,6 @@ import requests
 from bs4 import BeautifulSoup
 import pyautogui
 import json
-import aiohttp
-from urllib.parse import quote
 from dotenv import load_dotenv
 from local_speech import router as speech_router
 from command_processor import AdvancedCommandProcessor
@@ -49,14 +47,11 @@ class BackendAuth:
 
 app.add_middleware(BackendAuth)
 
-# Configure Gemini AI
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 
 class CommandRequest(BaseModel):
     confirmation: Optional[str] = None
     command: str
-    use_gemini: Optional[bool] = False
     confidence: Optional[float] = 0.0
     recognition_method: Optional[str] = "web-api"
     context: Optional[Dict[str, Any]] = None
@@ -86,7 +81,7 @@ class VoiceAssistant:
         self.ai_features = AIFeaturesManager()
         self.app_registry = self._load_app_registry()
         
-    async def process_command(self, command: str, use_gemini: bool = False, context: Optional[Dict] = None, confirmation: Optional[str] = None) -> CommandResponse:
+    async def process_command(self, command: str, context: Optional[Dict] = None, confirmation: Optional[str] = None) -> CommandResponse:
         """Main command processing logic with advanced NLP and AI features"""
         try:
             user_id = context.get('user_id', 'default_user') if context else 'default_user'
@@ -151,8 +146,6 @@ class VoiceAssistant:
             if category == 'ai_query':
                 if command.strip().lower() in {"hi", "hello", "hey"}:
                     result.update(success=True, response="Hello! How can I help?")
-                elif use_gemini and GEMINI_API_KEY:
-                    result.update(await self._gemini_query(command))
                 elif (result.get('data') or {}).get('requires_ai'):
                     result.update(success=False, response="AI answers are unavailable. Try a specific command or web search.")
             elif category == 'information':
@@ -412,21 +405,6 @@ class VoiceAssistant:
                 'message': f"Search failed: {str(e)}"
             }
 
-    async def _gemini_query(self, command: str) -> Dict[str, Any]:
-        """Use Gemini AI for general queries"""
-        try:
-            model = os.getenv("GEMINI_MODEL") or "gemini-2.5-flash"
-            url = "https://generativelanguage.googleapis.com/v1beta/models/" + quote(model, safe="") + ":generateContent"
-            payload = {"contents": [{"parts": [{"text": "Answer concisely: " + command}]}]}
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as session:
-                async with session.post(url, headers={"x-goog-api-key": GEMINI_API_KEY}, json=payload) as response:
-                    response.raise_for_status()
-                    data = await response.json()
-            answer = data["candidates"][0]["content"]["parts"][0]["text"]
-            return {"success": True, "response": answer, "action_taken": "ai_query", "data": {"model": model}}
-        except (aiohttp.ClientError, asyncio.TimeoutError, KeyError, IndexError, ValueError):
-            return {"success": False, "response": "Gemini is unavailable.", "action_taken": "error"}
-
     async def _handle_information_with_scraping(self, processed_result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Handle information requests with web scraping"""
         try:
@@ -465,7 +443,6 @@ async def process_command(request: CommandRequest):
     try:
         result = await assistant.process_command(
             request.command, 
-            request.use_gemini,
             request.context, request.confirmation
         )
         return result
@@ -519,7 +496,6 @@ async def health_check():
     return {
         "status": "healthy",
         "system": assistant.system_info,
-        "gemini_configured": bool(GEMINI_API_KEY),
         "features": {
             "advanced_nlp": True,
             "ai_features": True,
