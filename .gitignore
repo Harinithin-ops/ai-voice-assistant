@@ -28,3 +28,7 @@ next-env.d.ts
 .venv/
 __pycache__/
 *.pyc
+
+# Local assistant state
+ai_features.db*
+**/__pycache__/
